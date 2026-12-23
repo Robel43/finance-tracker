@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.0 (Beta candidate)
+- Recurring income and expenses, Ethiopian scheduling, in-app due reminders, manual confirmation, pause/resume and skip/reopen. Backup v5; no database schema change.
+
 ## 1.6.1 (Beta candidate)
 - Account-linked savings, expense reversals, movement editing, deadline layout and backup v4. Legacy earmarks require explicit account assignment.
 

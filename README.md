@@ -4,6 +4,10 @@ BirrTrack is a lightweight, dependency-free personal finance Progressive Web App
 
 **Live app:** https://robel43.github.io/finance-tracker/
 
+## Beta 1.7.0: Recurring transactions
+
+Home > Recurring payments > Manage. Create weekly, monthly, quarterly or annual schedules. Monthly and quarterly intervals count Ethiopian months (including Pagumen); short months clamp the due day without changing the original anchor. Confirm each actual receipt/payment to create one ordinary transaction; pending schedules do not affect balances. Pause retains outstanding occurrences; skip or reopen individual occurrences. Edit defaults, or pause and create a replacement to change the fixed frequency/start. Deleting a posted transaction reopens its occurrence. Reminders are in-app only. Backup version 5 includes schedules; versions 1–4 remain importable. Do not restore v5 into older releases.
+
 ## Beta 1.6.1: Account-linked savings goals
 
 Open Home > Savings goals > Manage. Set a target and optional Ethiopian deadline. Contributions deduct from the selected account and increase expenses; withdrawals return money and reverse expenses, never income. Savings is a dedicated reporting and budget category. Goal history supports editing and deletion, with balance checks. Legacy earmarks remain unfunded until explicitly assigned to an account; assign contributions before withdrawals. Do not restore version 4 backups into older releases. Older backups remain importable. Savings movements are stored in settings and included in account history, reports and CSV, not editable as ordinary transactions.

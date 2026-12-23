@@ -38,7 +38,7 @@ test('valid v1 backup is accepted and not modified', () => {
 });
 test('invalid backups are rejected', () => {
   const cases = [
-    p => p.backupVersion = 5, p => p.data.extra = [], p => p.data.accounts = [],
+    p => p.backupVersion = 6, p => p.data.extra = [], p => p.data.accounts = [],
     p => p.data.transactions[0].amount = 'x', p => p.data.transactions[0].accountId = 'gone',
     p => p.data.transactions.push(p.data.transactions[0]), p => p.data.transfers[0].date = date(13, 7),
     p => p.data.loans[0].repayments = [null]
@@ -112,4 +112,19 @@ test('linked savings account effects, expense reversals and legacy safety',()=>{
  assert.equal(fundedSavings(g),7000);assert.equal(savingsAccountDelta([g],'acc_a'),-10000);assert.equal(savingsAccountDelta([g],'acc_b'),3000);assert.equal(savingsEntries([g]).reduce((n,m)=>n+m.amount,0),7000);assert.ok(savingsEntries([g]).every(m=>m.type==='expense'));assert.equal(savingsAccountDelta([g],'acc_b',dateKey(date(1,1))),0);
  const p=backup();p.backupVersion=4;p.data.settings.push(g);assert.deepEqual(validateBackup(p),[]);p.backupVersion=3;assert.ok(validateBackup(p).length);p.backupVersion=4;g.movements[0].accountId='missing';assert.ok(validateBackup(p).length);
  assert.throws(()=>validateGoal({...g,movements:[{amount:100,date:date(1,1)},{amount:-50,date:date(1,2),accountId:'acc_a'}]}));
+});
+
+import { recurringDate, recurringId, nextRecurring, validateRecurring } from '../lib.js';
+test('recurring dates clamp short months and preserve anchor',()=>{
+ const s={start:date(12,30),frequency:'monthly'};
+ assert.deepEqual(recurringDate(s,1),date(13,6));assert.deepEqual(recurringDate(s,2),date(1,30,2020));
+ assert.deepEqual(recurringDate({...s,frequency:'weekly'},1),date(1,1,2020));
+ assert.deepEqual(recurringDate({...s,frequency:'annually'},1),date(12,30,2020));
+});
+test('recurring occurrence resolution and backup validation',()=>{
+ const b=backup();b.backupVersion=5;b.data.categories[0].type='expense';
+ const s={id:'rec_test',name:'Rent',type:'expense',amount:100,accountId:'acc_a',categoryId:'cat_a',start:date(1,1),frequency:'monthly',skipped:[1]};
+ validateRecurring(s,b.data.accounts,b.data.categories);b.data.settings.push(s);
+ assert.equal(nextRecurring(s,[]).n,0);assert.equal(nextRecurring(s,[{id:recurringId(s,0)}]).n,2);
+ assert.deepEqual(validateBackup(b),[]);b.backupVersion=4;assert.ok(validateBackup(b).length);b.backupVersion=5;s.amount=-1;assert.ok(validateBackup(b).length);
 });

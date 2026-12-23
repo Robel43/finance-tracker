@@ -28,7 +28,7 @@ export const toCents=n=>Math.round(n*100)/100;
 // Returns a list of problems. An empty list means the backup is safe to restore.
 export function validateBackup(p){
   const errors=[], bad=m=>errors.push(m);
-  if(![1,2,3,4].includes(p?.backupVersion) || p.calendar!=='ethiopian' || !p.data || typeof p.data!=='object') return ['Not a BirrTrack backup.'];
+  if(![1,2,3,4,5].includes(p?.backupVersion) || p.calendar!=='ethiopian' || !p.data || typeof p.data!=='object') return ['Not a BirrTrack backup.'];
   const d=p.data, ids={};
   Object.keys(d).forEach(k=>{ if(!STORES.includes(k)) bad(`Unsupported section "${k}".`); });
   for(const s of STORES){
@@ -57,6 +57,7 @@ export function validateBackup(p){
   }
   for(const a of d.adjustments||[]){ const w=`Adjustment ${a.id}`; date(a,w); ref('accounts',a.accountId,w); if(![a.amount,a.actual,a.calculated].every(Number.isFinite)) bad(`${w}: invalid amount.`); }
   for(const g of d.settings||[]) if(g.id.startsWith('goal_')){try{validateGoal(g);for(const m of g.movements)if(m.accountId){ref('accounts',m.accountId,`Goal ${g.id}`);if(p.backupVersion<4)bad('Linked savings require backup version 4.');}}catch(e){bad(`Goal ${g.id}: ${e.message}`);}}
+  for(const r of d.settings||[])if(r.id.startsWith('rec_')){try{validateRecurring(r,d.accounts||[],d.categories||[]);if(p.backupVersion<5)bad('Recurring schedules require backup version 5.');}catch(e){bad(`Schedule ${r.id}: ${e.message}`);}}
   return errors;
 }
 
@@ -121,3 +122,26 @@ export const SAVINGS_CATEGORY='__goal_savings__';
 export function savingsEntries(settings){return settings.filter(g=>g.id.startsWith('goal_')).flatMap(g=>g.movements.flatMap((m,i)=>m.accountId?[{...m,id:g.id+'_'+i,type:'expense',categoryId:SAVINGS_CATEGORY,note:g.name,goalId:g.id}]:[]));}
 export function savingsAccountDelta(settings,accountId,cutoff=Infinity){return toCents(-savingsEntries(settings).filter(m=>m.accountId===accountId&&dateKey(m.date)<=cutoff).reduce((n,m)=>n+m.amount,0))||0;}
 export function fundedSavings(g){return toCents(g.movements.filter(m=>m.accountId).reduce((n,m)=>n+m.amount,0))||0;}
+
+// Recurring plans are not financial records until explicitly posted.
+export function recurringDate(s,n){
+  const d=s.start;
+  if(s.frequency==='weekly'){
+    let {year,month,day}=d; day+=7*n;
+    while(day>daysInEthMonth(year,month)){day-=daysInEthMonth(year,month);if(++month===14){month=1;year++;}}
+    return {year,month,day};
+  }
+  const step={monthly:1,quarterly:3,annually:13}[s.frequency];
+  const offset=d.month-1+n*step,year=d.year+Math.floor(offset/13),month=offset%13+1;
+  return {year,month,day:Math.min(d.day,daysInEthMonth(year,month))};
+}
+export const recurringId=(s,n)=>`tx_${s.id}_${n}`;
+export function validateRecurring(s,accounts,categories){
+  const d=s.start;
+  if(!s.name?.trim()||!['weekly','monthly','quarterly','annually'].includes(s.frequency)||!['income','expense'].includes(s.type)||!Number.isFinite(s.amount)||s.amount<=0||Math.abs(s.amount*100-Math.round(s.amount*100))>1e-6||!d||![d.year,d.month,d.day].every(Number.isInteger)||d.year<1900||d.year>2300||d.month<1||d.month>13||d.day<1||d.day>daysInEthMonth(d.year,d.month)||!accounts.some(a=>a.id===s.accountId)||!categories.some(c=>c.id===s.categoryId&&c.type===s.type)||!Array.isArray(s.skipped)||s.skipped.some(n=>!Number.isInteger(n)||n<0||n>=25000)||new Set(s.skipped).size!==s.skipped.length)throw Error('Invalid recurring schedule.');
+}
+export function nextRecurring(s,transactions){
+  const ids=new Set(transactions.map(t=>t.id)), skipped=new Set(s.skipped);
+  for(let n=0;n<25000;n++)if(!skipped.has(n)&&!ids.has(recurringId(s,n)))return {n,date:recurringDate(s,n)};
+  return null;
+}
