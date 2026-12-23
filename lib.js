@@ -28,7 +28,7 @@ export const toCents=n=>Math.round(n*100)/100;
 // Returns a list of problems. An empty list means the backup is safe to restore.
 export function validateBackup(p){
   const errors=[], bad=m=>errors.push(m);
-  if(![1,2].includes(p?.backupVersion) || p.calendar!=='ethiopian' || !p.data || typeof p.data!=='object') return ['Not a BirrTrack backup.'];
+  if(![1,2,3].includes(p?.backupVersion) || p.calendar!=='ethiopian' || !p.data || typeof p.data!=='object') return ['Not a BirrTrack backup.'];
   const d=p.data, ids={};
   Object.keys(d).forEach(k=>{ if(!STORES.includes(k)) bad(`Unsupported section "${k}".`); });
   for(const s of STORES){
@@ -47,6 +47,8 @@ export function validateBackup(p){
   const date=(r,w)=>{ const x=r.date; if(!x || ![x.year,x.month,x.day].every(Number.isInteger) || x.month<1 || x.month>13 || x.day<1 || x.day>daysInEthMonth(x.year,x.month)) bad(`${w}: invalid Ethiopian date.`); };
   const ref=(set,v,w)=>{ if(!ids[set].has(v)) bad(`${w}: refers to a missing record in ${set}.`); };
   for(const t of d.transactions||[]){ const w=`Transaction ${t.id}`; amount(t,w); date(t,w); ref('accounts',t.accountId,w); ref('categories',t.categoryId,w); if(!['income','expense'].includes(t.type)) bad(`${w}: invalid type.`); }
+  for(const c of d.categories||[]){if(c.parentId){const parent=d.categories.find(x=>x.id===c.parentId);if(!parent||parent.type!==c.type||categoryMatches(c.parentId,c.id,d.categories))bad(`Category ${c.id}: invalid parent.`);}}
+  for(const t of d.transactions||[]){try{validateSplit(t,d.categories||[]);}catch(e){bad(`Transaction ${t.id}: ${e.message}`);}if(t.tags!==undefined&&(!Array.isArray(t.tags)||t.tags.some(x=>typeof x!=='string'||!x.trim())))bad(`Transaction ${t.id}: invalid tags.`);}
   for(const t of d.transfers||[]){ const w=`Transfer ${t.id}`; amount(t,w); date(t,w); ref('accounts',t.fromAccountId,w); ref('accounts',t.toAccountId,w); }
   for(const l of d.loans||[]){
     const w=`Loan ${l.id}`; amount(l,w); date(l,w); ref('accounts',l.accountId,w);
@@ -66,4 +68,25 @@ export function budgetSummary(budget,spent){
   const rows=[...new Set([...Object.keys(limits),...Object.keys(spent)])].map(categoryId=>({categoryId,limit:Number(limits[categoryId])||0,spent:spent[categoryId]||0}));
   const total=Number(budget?.total)||rows.reduce((s,r)=>s+r.limit,0);
   return {rows,total,spent:rows.reduce((s,r)=>s+r.spent,0)};
+}
+
+// Optional fields preserve the original transaction as the sole balance movement.
+export const allocations=t=>t.splits?.length?t.splits:[{categoryId:t.categoryId,amount:Number(t.amount)}];
+export function validateSplit(t,categories){
+  if(t.splits===undefined)return;
+  if(!Array.isArray(t.splits)||t.splits.length<2)throw Error('Use at least two split allocations.');
+  const seen=new Set(); let cents=0;
+  for(const s of t.splits){
+    if(!s||seen.has(s.categoryId)||!categories.some(c=>c.id===s.categoryId&&c.type===t.type)||!Number.isFinite(s.amount)||s.amount<=0||Math.abs(s.amount*100-Math.round(s.amount*100))>1e-6)throw Error('Use distinct matching categories and positive amounts with at most two decimals.');
+    seen.add(s.categoryId); cents+=Math.round(s.amount*100);
+  }
+  if(cents!==Math.round(Number(t.amount)*100)||t.categoryId!==t.splits[0].categoryId)throw Error('Split amounts must equal the transaction total; first allocation is the primary category.');
+}
+export function categoryPath(id,categories){
+  const names=[],seen=new Set();
+  while(id&&!seen.has(id)){seen.add(id);const c=categories.find(x=>x.id===id);if(!c)break;names.unshift(c.name);id=c.parentId;}
+  return names.join(' / ')||'Unknown';
+}
+export function categoryMatches(id,target,categories){
+  const seen=new Set();while(id&&!seen.has(id)){if(id===target)return true;seen.add(id);id=categories.find(c=>c.id===id)?.parentId;}return false;
 }

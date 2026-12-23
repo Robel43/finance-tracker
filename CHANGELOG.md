@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0 (Beta candidate)
+- Parent categories, searchable tags and split allocations.
+- Category totals and budgets use allocations; balances still use the original transaction.
+- Backup version 3; imports versions 1 and 2. No IndexedDB schema change.
+
 ## 1.4.0 (Beta candidate)
 - Monthly budgets with copy from previous month, and category groups. Stored in settings; no database change.
 

@@ -1,5 +1,5 @@
-import { STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents, findDuplicate, budgetSummary } from './lib.js';
-const APP_VERSION = '1.4.0';
+import { STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents, findDuplicate, budgetSummary, allocations, validateSplit, categoryPath, categoryMatches } from './lib.js';
+const APP_VERSION = '1.5.0';
 const IS_BETA = document.documentElement.dataset.channel === 'beta';
 const MONTHS = ['መስከረም','ጥቅምት','ኅዳር','ታኅሣሥ','ጥር','የካቲት','መጋቢት','ሚያዝያ','ግንቦት','ሰኔ','ሐምሌ','ነሐሴ','ጳጉሜ'];
 const MONTHS_EN = ['Meskerem','Tikimt','Hidar','Tahsas','Tir','Yekatit','Megabit','Miazia','Ginbot','Sene','Hamle','Nehase','Pagumen'];
@@ -111,6 +111,7 @@ async function removeWithUndo(store,recordId,message){
     const accounts=new Set((await db.all('accounts')).map(a=>a.id));
     const used=[record.accountId,record.fromAccountId,record.toAccountId,...(record.repayments||[]).map(r=>r.accountId)].filter(Boolean);
     if(!used.every(a=>accounts.has(a))) throw new Error('Cannot undo: the account for this record no longer exists.');
+    if(store==='transactions'){const cats=await db.all('categories');if(!allocations(record).every(s=>cats.some(c=>c.id===s.categoryId)))throw Error('Cannot undo: a category no longer exists.');}
     await db.put(store,record);
   });
 }
@@ -124,7 +125,7 @@ function catEmoji(c){ if(!c) return '🏷️'; return c.emoji || DEFAULT_CAT_EMO
 function accEmoji(a){ if(!a) return '💳'; return a.emoji || ACC_EMOJI[a.type] || '💳'; }
 function categoryObj(cid){ return state.data.categories.find(c=>c.id===cid); }
 function accountObj(aid){ return state.data.accounts.find(a=>a.id===aid); }
-function categoryLabel(cid){ const c=categoryObj(cid); return `${catEmoji(c)} ${esc(c?c.name:'Unknown')}`; }
+function categoryLabel(cid){ const c=categoryObj(cid); return `${catEmoji(c)} ${esc(categoryPath(cid,state.data.categories))}`; }
 function accountLabel(aid){ const a=accountObj(aid); return `${accEmoji(a)} ${esc(a?a.name:'Unknown')}`; }
 
 async function seed(){
@@ -149,7 +150,7 @@ async function load(){
   state.data.snapshots=await listSnapshots().catch(()=>[]);
 }
 function accountName(idv){ return state.data.accounts.find(a=>a.id===idv)?.name || 'Unknown'; }
-function categoryName(idv){ return state.data.categories.find(c=>c.id===idv)?.name || 'Other'; }
+function categoryName(idv){ return categoryPath(idv,state.data.categories); }
 
 function monthTotals(year,month){
   const tx=state.data.transactions.filter(t=>t.date.year===year && reportMonthOf(t.date)===month);
@@ -159,11 +160,11 @@ function monthTotals(year,month){
 }
 function yearTotals(year){ return Array.from({length:12},(_,i)=>({month:i+1,...monthTotals(year,i+1)})); }
 function categoryExpenseTotals(year,month){
-  const out={}; monthTotals(year,month).tx.filter(t=>t.type==='expense').forEach(t=>out[t.categoryId]=(out[t.categoryId]||0)+Number(t.amount)); return out;
+  const out={}; monthTotals(year,month).tx.filter(t=>t.type==='expense').forEach(t=>allocations(t).forEach(s=>out[s.categoryId]=(out[s.categoryId]||0)+Number(s.amount))); return out;
 }
 function categoryTotalsByType(year,month,type){
   const out={};
-  monthTotals(year,month).tx.filter(t=>t.type===type).forEach(t=>out[t.categoryId]=(out[t.categoryId]||0)+Number(t.amount));
+  monthTotals(year,month).tx.filter(t=>t.type===type).forEach(t=>allocations(t).forEach(s=>out[s.categoryId]=(out[s.categoryId]||0)+Number(s.amount)));
   return out;
 }
 function pctChange(oldValue,newValue){
@@ -269,7 +270,7 @@ function dashboard(){
       </div><span>${MONTHS_EN[x.month-1].slice(0,3)}</span></div>`).join('')}</div>
     </section>
     ${state.data.templates.length?`<section class="card" style="margin-top:12px"><div class="section-title"><h2>⚡ Quick log</h2><button class="btn small" data-action="addTx">＋ New entry</button></div><div class="chips">${state.data.templates.map(tp=>`<button class="chip quick-chip" data-log-template="${tp.id}">${categoryLabel(tp.categoryId)} ${esc(tp.label)}</button>`).join('')}</div></section>`:''}
-    <div class="grid dashboard-grid" style="margin-top:12px"><section class="card"><div class="section-title"><h2>Recent transactions</h2><button class="btn small" data-action="addTx">＋ Add</button></div>${recent.length?`<div class="list">${recent.map(tx=>`<div class="row"><div><div class="row-title">${categoryLabel(tx.categoryId)}</div><div class="row-sub">${dateText(tx.date)} · ${accountLabel(tx.accountId)}${tx.note?` · ${esc(tx.note)}`:''}</div></div><div class="amount ${tx.type==='income'?'income-text':'expense-text'}">${tx.type==='income'?'+':'-'}${money(tx.amount)}</div></div>`).join('')}</div>`:'<div class="empty">No transactions this month. 🌱</div>'}</section>
+    <div class="grid dashboard-grid" style="margin-top:12px"><section class="card"><div class="section-title"><h2>Recent transactions</h2><button class="btn small" data-action="addTx">＋ Add</button></div>${recent.length?`<div class="list">${recent.map(tx=>`<div class="row"><div><div class="row-title">${allocations(tx).map(s=>categoryLabel(s.categoryId)+(tx.splits?.length?` (${money(s.amount)})`:``)).join(" · ")}</div><div class="row-sub">${(tx.tags||[]).length?esc(tx.tags.join(", "))+" · ":""}${dateText(tx.date)} · ${accountLabel(tx.accountId)}${tx.note?` · ${esc(tx.note)}`:''}</div></div><div class="amount ${tx.type==='income'?'income-text':'expense-text'}">${tx.type==='income'?'+':'-'}${money(tx.amount)}</div></div>`).join('')}</div>`:'<div class="empty">No transactions this month. 🌱</div>'}</section>
     <section class="card"><div class="section-title"><h2>Expense categories</h2></div>${cats.length?`<div class="list">${cats.slice(0,6).map(([cid,val])=>`<div class="row"><div class="row-title">${categoryLabel(cid)}</div><div class="amount">${money(val)}</div></div>`).join('')}</div>`:'<div class="empty">Nothing to show yet.</div>'}</section></div>`);
 }
 function txFilterMatches(tx){
@@ -277,10 +278,10 @@ function txFilterMatches(tx){
   if(f.scope==='month' && !(tx.date.year===state.reportYear && reportMonthOf(tx.date)===state.reportMonth)) return false;
   if(f.type!=='all' && tx.type!==f.type) return false;
   if(f.accountId!=='all' && tx.accountId!==f.accountId) return false;
-  if(f.categoryId!=='all' && tx.categoryId!==f.categoryId) return false;
+  if(f.categoryId!=='all' && !allocations(tx).some(s=>categoryMatches(s.categoryId,f.categoryId,state.data.categories))) return false;
   if(f.q){
     const q=f.q.toLowerCase();
-    const hay=`${categoryName(tx.categoryId)} ${accountName(tx.accountId)} ${tx.note||''}`.toLowerCase();
+    const hay=`${allocations(tx).map(s=>categoryName(s.categoryId)).join(' ')} ${accountName(tx.accountId)} ${tx.note||''} ${(tx.tags||[]).join(' ')}`.toLowerCase();
     if(!hay.includes(q)) return false;
   }
   return true;
@@ -288,7 +289,7 @@ function txFilterMatches(tx){
 function txListHTML(){
   const list=[...state.data.transactions].filter(txFilterMatches).sort(SORTS[state.txFilter.sort][1]);
   if(!list.length) return '<div class="empty">No transactions match. Try clearing a filter.</div>';
-  return `<div class="list">${list.map(tx=>`<div class="row"><div><div class="row-title">${categoryLabel(tx.categoryId)}</div><div class="row-sub">${dateText(tx.date)} · ${accountLabel(tx.accountId)}${tx.note?` · ${esc(tx.note)}`:''}</div></div><div class="row-end"><div class="amount ${tx.type==='income'?'good':'bad'}">${tx.type==='income'?'+':'-'}${money(tx.amount)}</div><div class="row-actions"><button class="chip" data-duplicate-tx="${tx.id}" title="Duplicate">⧉</button><button class="chip" data-edit-tx="${tx.id}" title="Edit">✎</button><button class="chip" data-delete-tx="${tx.id}" title="Delete">✕</button></div></div></div>`).join('')}</div>`;
+  return `<div class="list">${list.map(tx=>`<div class="row"><div><div class="row-title">${allocations(tx).map(s=>categoryLabel(s.categoryId)+(tx.splits?.length?` (${money(s.amount)})`:``)).join(" · ")}</div><div class="row-sub">${(tx.tags||[]).length?esc(tx.tags.join(", "))+" · ":""}${dateText(tx.date)} · ${accountLabel(tx.accountId)}${tx.note?` · ${esc(tx.note)}`:''}</div></div><div class="row-end"><div class="amount ${tx.type==='income'?'good':'bad'}">${tx.type==='income'?'+':'-'}${money(tx.amount)}</div><div class="row-actions"><button class="chip" data-duplicate-tx="${tx.id}" title="Duplicate">⧉</button><button class="chip" data-edit-tx="${tx.id}" title="Edit">✎</button><button class="chip" data-delete-tx="${tx.id}" title="Delete">✕</button></div></div></div>`).join('')}</div>`;
 }
 function transactions(){
   const f=state.txFilter;
@@ -299,11 +300,11 @@ function transactions(){
         ${f.scope==='month'?monthSwitcher():`<div class="muted tx-scope-note">Showing your complete transaction history</div>`}
       </div>
       <div class="filter-bar">
-        <input id="txSearch" placeholder="🔍 Search notes, category, account" value="${esc(f.q)}">
+        <input id="txSearch" placeholder="🔍 Search notes, category, account, tags" value="${esc(f.q)}">
         <select id="txSort" aria-label="Sort">${Object.entries(SORTS).map(([k,[label]])=>`<option value="${k}" ${f.sort===k?'selected':''}>${label}</option>`).join('')}</select>
         <select id="txFilterType"><option value="all" ${f.type==='all'?'selected':''}>All types</option><option value="expense" ${f.type==='expense'?'selected':''}>💸 Expense</option><option value="income" ${f.type==='income'?'selected':''}>💰 Income</option></select>
         <select id="txFilterAccount"><option value="all">All accounts</option>${state.data.accounts.map(a=>`<option value="${a.id}" ${f.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select>
-        <select id="txFilterCategory"><option value="all">All categories</option>${state.data.categories.map(c=>`<option value="${c.id}" ${f.categoryId===c.id?'selected':''}>${catEmoji(c)} ${esc(c.name)}</option>`).join('')}</select>
+        <select id="txFilterCategory"><option value="all">All categories</option>${state.data.categories.map(c=>`<option value="${c.id}" ${f.categoryId===c.id?'selected':''}>${catEmoji(c)} ${esc(categoryPath(c.id,state.data.categories))}</option>`).join('')}</select>
       </div>
       <div id="txListContainer">${txListHTML()}</div>
     </section>`);
@@ -432,11 +433,11 @@ function modalHTML(){
     const total=type==='income'?totals.income:totals.expense;
     const tx=[...totals.tx].filter(t=>t.type===type).sort(newestFirst);
     const grouped={};
-    tx.forEach(item=>{
-      if(!grouped[item.categoryId]) grouped[item.categoryId]={total:0,count:0};
-      grouped[item.categoryId].total+=Number(item.amount);
-      grouped[item.categoryId].count+=1;
-    });
+    tx.forEach(item=>allocations(item).forEach(s=>{
+      if(!grouped[s.categoryId]) grouped[s.categoryId]={total:0,count:0};
+      grouped[s.categoryId].total+=Number(s.amount);
+      grouped[s.categoryId].count+=1;
+    }));
     const categories=Object.entries(grouped).sort((a,b)=>b[1].total-a[1].total);
     const accentClass=type==='income'?'income-text':'expense-text';
     const title=type==='income'?'Income':'Expense';
@@ -479,6 +480,8 @@ function modalHTML(){
       <div class="amount-entry"><label for="txAmount">Amount (ETB)</label><input id="txAmount" type="number" inputmode="decimal" step="0.01" min="0.01" value="${v.amount||''}" placeholder="0.00" required></div>
       <div class="field"><label>Quick amount</label><div class="chips amount-chips">${recentAmounts.map(n=>`<button type="button" class="chip recent-amount" data-set-amount="${n}">${Number(n).toLocaleString()} ETB</button>`).join('')}${QUICK_AMOUNTS.map(n=>`<button type="button" class="chip" data-action="addAmount" data-amount="${n}">+${n}</button>`).join('')}<button type="button" class="chip" data-action="clearAmount">Clear</button></div></div>
       <div class="form-grid tx-main-fields"><div class="field"><label>Category</label><select id="txCategory"></select></div><div class="field"><label>Account</label><select id="txAccount">${state.data.accounts.map(a=>`<option value="${a.id}" ${v.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div></div>
+      <div class="field"><label>Tags (comma separated)</label><input id="txTags" value="${esc((v.tags||[]).join(', '))}" placeholder="e.g. work, essential"></div>
+      <details ${v.splits?.length?'open':''}><summary>Split transaction (optional)</summary><p class="muted">Enter at least two category allocations. Their sum must equal the amount above.</p><div id="splitRows"></div><button type="button" class="chip" id="addSplit">＋ Add allocation</button><button type="button" class="chip" id="clearSplit">Clear allocations</button></details>
       <div class="tx-date-head"><label>Date (E.C.)</label><button type="button" class="chip" data-action="txToday">Today</button></div><div class="form-grid tx-date-grid">${dateFields('tx',v.date)}</div>
       <div class="field"><label>Note</label><textarea id="txNote" placeholder="Optional note">${esc(v.note||'')}</textarea></div>
       ${!isEdit&&recentTx.length?`<div class="field recent-repeat"><label>Repeat a recent entry</label><div class="chips">${recentTx.map(tx=>`<button type="button" class="chip" data-repeat-recent="${tx.id}">${categoryLabel(tx.categoryId)} · ${money(tx.amount)}</button>`).join('')}</div></div>`:''}
@@ -490,16 +493,25 @@ function modalHTML(){
   if(m.type==='reconcile'){ const bal=toCents(accountBalance(m.accountId)); return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>⚖️ Reconcile ${accountLabel(m.accountId)}</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="reconcileForm"><div class="notice">BirrTrack balance: <strong>${money(bal)}</strong>. A difference is saved as a dated adjustment, not as income or expense.</div><div class="form-grid" style="margin-top:12px"><div class="field full"><label>Actual balance (ETB)</label><input id="recActual" type="number" inputmode="decimal" step="0.01" data-calculated="${bal}" required></div><div class="field full"><div id="recDiff" class="muted" aria-live="polite">Enter the balance your bank or wallet shows.</div></div><div class="field full"><label>Note</label><textarea id="recNote"></textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
   if(m.type==='account'){ const a=m.accountId?state.data.accounts.find(x=>x.id===m.accountId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${a?'✎ Edit':'➕ Add'} account</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="accountForm"><div class="form-grid"><div class="field"><label>Name</label><input id="accName" value="${a?esc(a.name):''}" required></div><div class="field"><label>Type</label><select id="accType">${['Checking','Savings','Wallet','Cash','Other'].map(x=>`<option ${a?.type===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="field full"><label>Opening balance (ETB)</label><input id="accOpening" type="number" step="0.01" value="${a?.openingBalance||0}"></div><div class="field full"><label>Emoji</label><input id="accEmojiInput" value="${a?esc(a.emoji||''):''}" maxlength="4" placeholder="🏦"></div><div class="field full"><div class="chips">${ACCOUNT_EMOJI_PICKS.map(e=>`<button type="button" class="chip" data-action="pickEmoji" data-emoji="${e}" data-target="accEmojiInput">${e}</button>`).join('')}</div></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
   if(m.type==='transfer'){ const t=m.transferId?state.data.transfers.find(x=>x.id===m.transferId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${t?'✎ Edit transfer':'⇄ Transfer between accounts'}</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="transferForm"><div class="form-grid"><div class="field"><label>From</label><select id="trFrom">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.fromAccountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field"><label>To</label><select id="trTo">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.toAccountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field"><label>Amount (ETB)</label><input id="trAmount" type="number" step="0.01" min="0.01" value="${t?t.amount:''}" required></div>${dateFields('tr',t?.date||currentEthiopianDate())}<div class="field full"><label>Note</label><textarea id="trNote">${t?esc(t.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">${t?'Save changes':'Transfer'}</button></div></form></div></div>`; }
-  if(m.type==='category'){ const c=m.categoryId?state.data.categories.find(x=>x.id===m.categoryId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${c?'✎ Edit':'➕ Add'} category</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="categoryForm"><div class="form-grid"><div class="field"><label>Name</label><input id="catName" value="${c?esc(c.name):''}" required></div><div class="field"><label>Type</label><select id="catType"><option value="expense" ${c?.type!=='income'?'selected':''}>💸 Expense</option><option value="income" ${c?.type==='income'?'selected':''}>💰 Income</option></select></div><div class="field full"><label>Group (expense categories, optional)</label><input id="catGroup" list="groupList" value="${esc(c?.group||'')}"><datalist id="groupList">${GROUPS.map(g=>`<option value="${g}">`).join('')}</datalist></div><div class="field full"><label>Emoji</label><input id="catEmojiInput" value="${c?esc(c.emoji||''):''}" maxlength="4" placeholder="🏷️"></div><div class="field full"><div class="chips">${CATEGORY_EMOJI_PICKS.map(e=>`<button type="button" class="chip" data-action="pickEmoji" data-emoji="${e}" data-target="catEmojiInput">${e}</button>`).join('')}</div></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
+  if(m.type==='category'){ const c=m.categoryId?state.data.categories.find(x=>x.id===m.categoryId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${c?'✎ Edit':'➕ Add'} category</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="categoryForm"><div class="form-grid"><div class="field"><label>Name</label><input id="catName" value="${c?esc(c.name):''}" required></div><div class="field"><label>Type</label><select id="catType"><option value="expense" ${c?.type!=='income'?'selected':''}>💸 Expense</option><option value="income" ${c?.type==='income'?'selected':''}>💰 Income</option></select></div><div class="field full"><label>Parent category (optional)</label><select id="catParent"><option value="">None</option>${state.data.categories.filter(x=>x.id!==c?.id).map(x=>`<option value="${x.id}" ${c?.parentId===x.id?'selected':''}>${esc(categoryPath(x.id,state.data.categories))}</option>`).join('')}</select></div><div class="field full"><label>Group (expense categories, optional)</label><input id="catGroup" list="groupList" value="${esc(c?.group||'')}"><datalist id="groupList">${GROUPS.map(g=>`<option value="${g}">`).join('')}</datalist></div><div class="field full"><label>Emoji</label><input id="catEmojiInput" value="${c?esc(c.emoji||''):''}" maxlength="4" placeholder="🏷️"></div><div class="field full"><div class="chips">${CATEGORY_EMOJI_PICKS.map(e=>`<button type="button" class="chip" data-action="pickEmoji" data-emoji="${e}" data-target="catEmojiInput">${e}</button>`).join('')}</div></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
   if(m.type==='template'){ const t=m.templateId?state.data.templates.find(x=>x.id===m.templateId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${t?'✎ Edit':'➕ Add'} template</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="templateForm"><div class="form-grid"><div class="field full"><label>Label</label><input id="tplLabel" value="${t?esc(t.label):''}" placeholder="e.g. Salary, Rent" required></div><div class="field"><label>Type</label><select id="tplType"><option value="expense" ${t?.type!=='income'?'selected':''}>💸 Expense</option><option value="income" ${t?.type==='income'?'selected':''}>💰 Income</option></select></div><div class="field"><label>Amount (optional)</label><input id="tplAmount" type="number" step="0.01" min="0" value="${t&&t.amount?t.amount:''}" placeholder="Fill in when logging"></div><div class="field"><label>Category</label><select id="tplCategory"></select></div><div class="field"><label>Account</label><select id="tplAccount">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field full"><label>Note (optional)</label><textarea id="tplNote">${t?esc(t.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
   if(m.type==='importPreview') return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>Restore backup</h2><button class="icon-btn" data-action="closeModal">✕</button></div><div class="notice">This will replace all current local data.</div><div class="metric"><span>Transactions</span><strong>${m.payload.data.transactions?.length||0}</strong></div><div class="metric"><span>Loans</span><strong>${m.payload.data.loans?.length||0}</strong></div><div class="metric"><span>Accounts</span><strong>${m.payload.data.accounts?.length||0}</strong></div><div class="metric"><span>Transfers</span><strong>${m.payload.data.transfers?.length||0}</strong></div><div class="metric"><span>Categories</span><strong>${m.payload.data.categories?.length||0}</strong></div><div class="form-actions"><button class="btn secondary" data-action="exportBackup">Export current first</button><button class="btn danger" data-action="confirmImport">Restore backup</button></div></div></div>`;
   return '';
 }
 
+function addSplitRow(s={}){
+  const host=document.querySelector('#splitRows');if(!host)return;
+  const row=document.createElement('div');row.className='split-row form-grid';
+  const type=document.querySelector('#txType').value;
+  row.innerHTML=`<select aria-label="Allocation category">${state.data.categories.filter(c=>c.type===type).map(c=>`<option value="${c.id}">${esc(categoryPath(c.id,state.data.categories))}</option>`).join('')}</select><input aria-label="Allocation amount" type="number" min="0.01" step="0.01" required placeholder="ETB"><button type="button" class="chip">Remove</button>`;
+  if(s.categoryId)row.querySelector('select').value=s.categoryId;
+  row.querySelector('input').value=s.amount??'';row.querySelector('button').onclick=()=>row.remove();host.append(row);
+}
 function syncCategorySelect(){
   const type=document.querySelector('#txType')?.value||'expense'; const sel=document.querySelector('#txCategory'); if(!sel)return;
   const opts=state.data.categories.filter(c=>c.type===type);
-  sel.innerHTML=opts.map(c=>`<option value="${c.id}">${catEmoji(c)} ${esc(c.name)}</option>`).join('');
+  sel.innerHTML=opts.map(c=>`<option value="${c.id}">${catEmoji(c)} ${esc(categoryPath(c.id,state.data.categories))}</option>`).join('');
+  document.querySelectorAll('#splitRows select').forEach(s=>{const old=s.value;s.innerHTML=sel.innerHTML;s.value=old;});
   const desired=state.modal?.values?.categoryId;
   if(desired && opts.some(c=>c.id===desired)) sel.value=desired;
 }
@@ -507,7 +519,7 @@ function syncTemplateCategorySelect(){
   const type=document.querySelector('#tplType')?.value||'expense'; const sel=document.querySelector('#tplCategory'); if(!sel)return;
   const opts=state.data.categories.filter(c=>c.type===type);
   const existing=state.modal?.templateId?state.data.templates.find(x=>x.id===state.modal.templateId)?.categoryId:null;
-  sel.innerHTML=opts.map(c=>`<option value="${c.id}">${catEmoji(c)} ${esc(c.name)}</option>`).join('');
+  sel.innerHTML=opts.map(c=>`<option value="${c.id}">${catEmoji(c)} ${esc(categoryPath(c.id,state.data.categories))}</option>`).join('');
   if(existing && opts.some(c=>c.id===existing)) sel.value=existing;
 }
 function readDate(prefix){ const year=Number(document.querySelector(`#${prefix}Year`).value), month=Number(document.querySelector(`#${prefix}Month`).value), day=Number(document.querySelector(`#${prefix}Day`).value); if(day<1||day>daysInEthMonth(year,month)) throw new Error(`That month has ${daysInEthMonth(year,month)} days.`); return {year,month,day}; }
@@ -516,17 +528,17 @@ function download(name,text,type='application/json'){ const blob=new Blob([text]
 async function exportBackup(){
   const d=currentEthiopianDate(); const data={}; for(const s of STORES) data[s]=await db.all(s);
   if(!data.adjustments.length) delete data.adjustments;
-  const payload={backupVersion:data.adjustments?2:1,calendar:'ethiopian',createdAt:new Date().toISOString(),ethiopianCreatedDate:d,data}; download(`birrtrack-backup-${d.year}-${String(d.month).padStart(2,'0')}-${String(d.day).padStart(2,'0')}.json`,JSON.stringify(payload,null,2));
+  const payload={backupVersion:3,calendar:'ethiopian',createdAt:new Date().toISOString(),ethiopianCreatedDate:d,data}; download(`birrtrack-backup-${d.year}-${String(d.month).padStart(2,'0')}-${String(d.day).padStart(2,'0')}.json`,JSON.stringify(payload,null,2));
 }
 function exportCSV(){
-  const rows=[['Date (E.C.)','Type','Category','Account','Amount ETB','Note'],...[...state.data.transactions].sort(SORTS.oldest[1]).map(t=>[`${t.date.year}-${String(t.date.month).padStart(2,'0')}-${String(t.date.day).padStart(2,'0')}`,t.type,categoryName(t.categoryId),accountName(t.accountId),t.amount,t.note||''])];
+  const rows=[['Date (E.C.)','Type','Category','Account','Amount ETB','Note','Tags','Allocations'],...[...state.data.transactions].sort(SORTS.oldest[1]).map(t=>[`${t.date.year}-${String(t.date.month).padStart(2,'0')}-${String(t.date.day).padStart(2,'0')}`,t.type,categoryName(t.categoryId),accountName(t.accountId),t.amount,t.note||'',(t.tags||[]).join(', '),allocations(t).map(s=>categoryName(s.categoryId)+': '+s.amount).join('; ')])];
   const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n'); download('birrtrack-transactions.csv',csv,'text/csv;charset=utf-8');
 }
 
 function bindTxRowActions(){
   document.querySelectorAll('[data-delete-tx]').forEach(b=>b.onclick=async()=>{ if(await ask('Delete this transaction?')){ await removeWithUndo('transactions',b.dataset.deleteTx,'Transaction deleted'); } });
-  document.querySelectorAll('[data-edit-tx]').forEach(b=>b.onclick=()=>{ const tx=state.data.transactions.find(t=>t.id===b.dataset.editTx); state.modal={type:'tx', editId:tx.id, values:{type:tx.type,amount:tx.amount,categoryId:tx.categoryId,accountId:tx.accountId,note:tx.note||'',date:tx.date}}; render(); });
-  document.querySelectorAll('[data-duplicate-tx]').forEach(b=>b.onclick=()=>{ const tx=state.data.transactions.find(t=>t.id===b.dataset.duplicateTx); state.modal={type:'tx', values:{type:tx.type,amount:tx.amount,categoryId:tx.categoryId,accountId:tx.accountId,note:tx.note||'',date:currentEthiopianDate()}}; render(); });
+  document.querySelectorAll('[data-edit-tx]').forEach(b=>b.onclick=()=>{ const tx=state.data.transactions.find(t=>t.id===b.dataset.editTx); state.modal={type:'tx', editId:tx.id, values:{...tx,type:tx.type,amount:tx.amount,categoryId:tx.categoryId,accountId:tx.accountId,note:tx.note||'',date:tx.date}}; render(); });
+  document.querySelectorAll('[data-duplicate-tx]').forEach(b=>b.onclick=()=>{ const tx=state.data.transactions.find(t=>t.id===b.dataset.duplicateTx); state.modal={type:'tx', values:{...tx,type:tx.type,amount:tx.amount,categoryId:tx.categoryId,accountId:tx.accountId,note:tx.note||'',date:currentEthiopianDate()}}; render(); });
 }
 function refreshTxList(){ const c=document.querySelector('#txListContainer'); if(!c) return; c.innerHTML=txListHTML(); bindTxRowActions(); }
 
@@ -563,9 +575,12 @@ function bind(){
     render();
   });
   document.querySelector('#txType')?.addEventListener('change',syncCategorySelect);
+  document.querySelector('#addSplit')?.addEventListener('click',()=>addSplitRow());
+  document.querySelector('#clearSplit')?.addEventListener('click',()=>document.querySelector('#splitRows').replaceChildren());
+  if(document.querySelector('#splitRows'))(state.modal?.values?.splits||[]).forEach(addSplitRow);
   document.querySelectorAll('[data-set-tx-type]').forEach(b=>b.onclick=()=>{const sel=document.querySelector('#txType');if(!sel)return;sel.value=b.dataset.setTxType;document.querySelectorAll('[data-set-tx-type]').forEach(x=>x.classList.toggle('active',x===b));syncCategorySelect();});
   document.querySelectorAll('[data-set-amount]').forEach(b=>b.onclick=()=>{const inp=document.querySelector('#txAmount');if(inp)inp.value=b.dataset.setAmount;});
-  document.querySelectorAll('[data-repeat-recent]').forEach(b=>b.onclick=()=>{const tx=state.data.transactions.find(x=>x.id===b.dataset.repeatRecent);if(!tx)return;const type=document.querySelector('#txType'),amount=document.querySelector('#txAmount'),account=document.querySelector('#txAccount'),note=document.querySelector('#txNote');if(type)type.value=tx.type;if(amount)amount.value=tx.amount;if(account)account.value=tx.accountId;if(note)note.value=tx.note||'';state.modal.values={...(state.modal.values||{}),categoryId:tx.categoryId};document.querySelectorAll('[data-set-tx-type]').forEach(x=>x.classList.toggle('active',x.dataset.setTxType===tx.type));syncCategorySelect();});
+  document.querySelectorAll('[data-repeat-recent]').forEach(b=>b.onclick=()=>{const tx=state.data.transactions.find(x=>x.id===b.dataset.repeatRecent);if(!tx)return;const type=document.querySelector('#txType'),amount=document.querySelector('#txAmount'),account=document.querySelector('#txAccount'),note=document.querySelector('#txNote');if(type)type.value=tx.type;if(amount)amount.value=tx.amount;if(account)account.value=tx.accountId;if(note)note.value=tx.note||'';document.querySelector('#txTags').value=(tx.tags||[]).join(', ');document.querySelector('#splitRows').replaceChildren();(tx.splits||[]).forEach(addSplitRow);state.modal.values={...(state.modal.values||{}),categoryId:tx.categoryId};document.querySelectorAll('[data-set-tx-type]').forEach(x=>x.classList.toggle('active',x.dataset.setTxType===tx.type));syncCategorySelect();});
   document.querySelector('#tplType')?.addEventListener('change',syncTemplateCategorySelect);
   document.querySelector('#compareYear')?.addEventListener('change',e=>{state.reportYear=Number(e.target.value);render();});
   document.querySelector('#compareA')?.addEventListener('change',e=>{state.compareA=Number(e.target.value);render();});
@@ -615,7 +630,7 @@ function bind(){
   document.querySelectorAll('[data-edit-template]').forEach(b=>b.onclick=()=>{state.modal={type:'template',templateId:b.dataset.editTemplate};render();});
   document.querySelectorAll('[data-delete-template]').forEach(b=>b.onclick=async()=>{ if(await ask('Delete this template?')){await db.del('templates',b.dataset.deleteTemplate);toast('Template deleted');} });
   document.querySelectorAll('[data-edit-category]').forEach(b=>b.onclick=()=>{state.modal={type:'category',categoryId:b.dataset.editCategory};render();});
-  document.querySelectorAll('[data-delete-category]').forEach(b=>b.onclick=async()=>{ const cid=b.dataset.deleteCategory; const inUse=state.data.transactions.some(t=>t.categoryId===cid)||state.data.templates.some(t=>t.categoryId===cid); if(inUse){ tell("This category is used by existing transactions or templates, so it can't be deleted. You can rename it instead."); return; } if(await ask('Delete this category?')){ await db.del('categories',cid); toast('Category deleted'); } });
+  document.querySelectorAll('[data-delete-category]').forEach(b=>b.onclick=async()=>{ const cid=b.dataset.deleteCategory; const inUse=state.data.transactions.some(t=>allocations(t).some(s=>s.categoryId===cid))||state.data.templates.some(t=>t.categoryId===cid)||state.data.categories.some(c=>c.parentId===cid)||state.data.settings.some(s=>Object.hasOwn(s.limits||{},cid)); if(inUse){ tell("This category is used by transactions, templates, budgets or subcategories, so it can't be deleted. You can rename it instead."); return; } if(await ask('Delete this category?')){ await db.del('categories',cid); toast('Category deleted'); } });
 
   document.querySelector('#txForm')?.addEventListener('submit',async e=>{
     e.preventDefault();
@@ -623,9 +638,14 @@ function bind(){
       const type=document.querySelector('#txType').value;
       const amount=Number(document.querySelector('#txAmount').value);
       const accountId=document.querySelector('#txAccount').value;
-      const categoryId=document.querySelector('#txCategory').value;
+      let categoryId=document.querySelector('#txCategory').value;
       const isEdit=!!state.modal.editId;
-      const record={id:isEdit?state.modal.editId:id('tx'),type,amount,categoryId,accountId,date:readDate('tx'),note:document.querySelector('#txNote').value.trim()};
+      const splits=[...document.querySelectorAll('#splitRows .split-row')].map(r=>({categoryId:r.querySelector('select').value,amount:Number(r.querySelector('input').value)}));
+      if(splits.length)categoryId=splits[0].categoryId;
+      const tags=[...new Set(document.querySelector('#txTags').value.split(',').map(s=>s.trim()).filter(Boolean))];
+      const record={id:isEdit?state.modal.editId:id('tx'),type,amount,categoryId,accountId,date:readDate('tx'),note:document.querySelector('#txNote').value.trim(),tags,...(splits.length?{splits}:{})};
+      if(!Number.isFinite(amount)||amount<=0||!state.data.categories.some(c=>c.id===categoryId&&c.type===type))throw Error("Choose a valid category and amount.");
+      validateSplit(record,state.data.categories);
       if(!isEdit && findDuplicate(state.data.transactions,record) && !await ask('An entry with the same amount, category, account and date already exists. Save it anyway?','Save anyway')) return;
       await db.put('transactions',record);
       const prefs=await getPrefs(); prefs.lastAccountId=accountId; prefs.lastCategoryId={...(prefs.lastCategoryId||{}),[type]:categoryId}; await savePrefs(prefs);
@@ -636,7 +656,7 @@ function bind(){
   document.querySelector('#repayForm')?.addEventListener('submit',async e=>{e.preventDefault();try{const l=state.data.loans.find(x=>x.id===state.modal.loanId);const existing=state.modal.repaymentId?(l.repayments||[]).find(x=>x.id===state.modal.repaymentId):null;const amount=Number(document.querySelector('#repayAmount').value);const maxAmount=loanOutstanding(l)+(existing?Number(existing.amount):0);if(amount>maxAmount+0.000001) throw new Error('Repayment is larger than the available principal.');const repayment={id:existing?.id||id('repay'),amount,accountId:document.querySelector('#repayAccount').value,date:readDate('repay'),note:document.querySelector('#repayNote').value.trim()};l.repayments=existing?(l.repayments||[]).map(r=>r.id===existing.id?repayment:r):[...(l.repayments||[]),repayment];await db.put('loans',l);state.modal=null;toast(existing?'Repayment updated':'Repayment saved');}catch(err){tell(err.message);}});
   document.querySelector('#accountForm')?.addEventListener('submit',async e=>{e.preventDefault();const existing=state.modal.accountId?state.data.accounts.find(x=>x.id===state.modal.accountId):null;const accType=document.querySelector('#accType').value;await db.put('accounts',{id:existing?.id||id('acc'),name:document.querySelector('#accName').value.trim(),type:accType,openingBalance:Number(document.querySelector('#accOpening').value)||0,emoji:document.querySelector('#accEmojiInput').value.trim()||ACC_EMOJI[accType]||'💳'});state.modal=null;toast('Account saved');});
   document.querySelector('#transferForm')?.addEventListener('submit',async e=>{e.preventDefault();try{const existing=state.modal.transferId?state.data.transfers.find(x=>x.id===state.modal.transferId):null;const from=document.querySelector('#trFrom').value,to=document.querySelector('#trTo').value;if(from===to)throw new Error('Choose two different accounts.');await db.put('transfers',{id:existing?.id||id('tr'),fromAccountId:from,toAccountId:to,amount:Number(document.querySelector('#trAmount').value),date:readDate('tr'),note:document.querySelector('#trNote').value.trim()});state.modal=null;toast(existing?'Transfer updated':'Transfer saved');}catch(err){tell(err.message);}});
-  document.querySelector('#categoryForm')?.addEventListener('submit',async e=>{e.preventDefault();const existing=state.modal.categoryId?state.data.categories.find(x=>x.id===state.modal.categoryId):null;const name=document.querySelector('#catName').value.trim();if(!name)return;const type=document.querySelector('#catType').value;await db.put('categories',{...existing,id:existing?.id||id('cat'),group:document.querySelector('#catGroup').value.trim(),name,type,emoji:document.querySelector('#catEmojiInput').value.trim()||(type==='income'?'💰':'💸')});state.modal=null;toast(existing?'Category updated':'Category added');});
+  document.querySelector('#categoryForm')?.addEventListener('submit',async e=>{e.preventDefault();const existing=state.modal.categoryId?state.data.categories.find(x=>x.id===state.modal.categoryId):null;const name=document.querySelector('#catName').value.trim();if(!name)return;const type=document.querySelector('#catType').value;const parentId=document.querySelector('#catParent').value||null;const parent=categoryObj(parentId);if(parentId&&(!parent||parent.type!==type||categoryMatches(parentId,existing?.id,state.data.categories)))return tell('Choose a parent of the same type without a cycle.');if(existing&&existing.type!==type)return tell('Existing category type cannot be changed. Create a new category instead.');await db.put('categories',{...existing,parentId,id:existing?.id||id('cat'),group:document.querySelector('#catGroup').value.trim(),name,type,emoji:document.querySelector('#catEmojiInput').value.trim()||(type==='income'?'💰':'💸')});state.modal=null;toast(existing?'Category updated':'Category added');});
   document.querySelector('#templateForm')?.addEventListener('submit',async e=>{e.preventDefault();const existing=state.modal.templateId?state.data.templates.find(x=>x.id===state.modal.templateId):null;const label=document.querySelector('#tplLabel').value.trim();if(!label)return;const amountVal=document.querySelector('#tplAmount').value;await db.put('templates',{id:existing?.id||id('tpl'),label,type:document.querySelector('#tplType').value,categoryId:document.querySelector('#tplCategory').value,accountId:document.querySelector('#tplAccount').value,amount:amountVal?Number(amountVal):null,note:document.querySelector('#tplNote').value.trim()});state.modal=null;toast(existing?'Template updated':'Template added');});
 }
 

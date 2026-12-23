@@ -38,7 +38,7 @@ test('valid v1 backup is accepted and not modified', () => {
 });
 test('invalid backups are rejected', () => {
   const cases = [
-    p => p.backupVersion = 3, p => p.data.extra = [], p => p.data.accounts = [],
+    p => p.backupVersion = 4, p => p.data.extra = [], p => p.data.accounts = [],
     p => p.data.transactions[0].amount = 'x', p => p.data.transactions[0].accountId = 'gone',
     p => p.data.transactions.push(p.data.transactions[0]), p => p.data.transfers[0].date = date(13, 7),
     p => p.data.loans[0].repayments = [null]
@@ -73,3 +73,17 @@ test('budget summary', async () => {
   assert.equal(s.spent, 125);
   assert.equal(budgetSummary({ total: 500, limits: { a: 100 } }, {}).total, 500);
 });
+
+import { allocations, validateSplit, categoryPath, categoryMatches } from '../lib.js';
+import { test as splitTest } from 'node:test';
+import { strict as splitAssert } from 'node:assert';
+splitTest('split allocations and category hierarchy',()=>{
+ const cats=[{id:'a',name:'Home',type:'expense'},{id:'b',name:'Food',type:'expense',parentId:'a'}];
+ const t={type:'expense',categoryId:'a',amount:2500,splits:[{categoryId:'a',amount:1500},{categoryId:'b',amount:1000}]};
+ validateSplit(t,cats);splitAssert.equal(allocations(t).reduce((n,s)=>n+s.amount,0),2500);
+ splitAssert.throws(()=>validateSplit({...t,amount:2499},cats));
+ splitAssert.equal(categoryPath('b',cats),'Home / Food');splitAssert.ok(categoryMatches('b','a',cats));
+ splitAssert.deepEqual(allocations({categoryId:'a',amount:5}),[{categoryId:'a',amount:5}]);
+});
+
+test('v3 split backup validation',()=>{const p=backup();p.backupVersion=3;p.data.categories=[{id:'cat_a',type:'expense',name:'Home'},{id:'cat_b',type:'expense',name:'Food',parentId:'cat_a'}];Object.assign(p.data.transactions[0],{tags:['essential'],splits:[{categoryId:'cat_a',amount:4},{categoryId:'cat_b',amount:6}]});assert.deepEqual(validateBackup(p),[]);p.data.transactions[0].splits[1].amount=7;assert.ok(validateBackup(p).length);p.data.transactions[0].splits[1].amount=6;p.data.categories[0].parentId='cat_b';assert.ok(validateBackup(p).length);});
