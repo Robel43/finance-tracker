@@ -1,4 +1,4 @@
-export const STORES = ['transactions','loans','transfers','accounts','categories','settings','templates'];
+export const STORES = ['transactions','loans','transfers','accounts','categories','settings','templates','adjustments'];
 export const dateKey = d => d.year*10000+d.month*100+d.day;
 export const isEthLeap = y => y%4===3;
 export const daysInEthMonth = (y,m) => m<=12 ? 30 : (isEthLeap(y)?6:5);
@@ -20,10 +20,15 @@ export const SORTS={
   low:['Lowest amount',(a,b)=>a.amount-b.amount || newestFirst(a,b)]
 };
 
+// Reconciliation differences. They move a balance but are neither income nor expense.
+export const adjustmentTotal=(list,accountId,cutoff=Infinity)=>
+  (list||[]).filter(a=>a.accountId===accountId && dateKey(a.date)<=cutoff).reduce((s,a)=>s+Number(a.amount),0);
+export const toCents=n=>Math.round(n*100)/100;
+
 // Returns a list of problems. An empty list means the backup is safe to restore.
 export function validateBackup(p){
   const errors=[], bad=m=>errors.push(m);
-  if(p?.backupVersion!==1 || p.calendar!=='ethiopian' || !p.data || typeof p.data!=='object') return ['Not a BirrTrack version 1 backup.'];
+  if(![1,2].includes(p?.backupVersion) || p.calendar!=='ethiopian' || !p.data || typeof p.data!=='object') return ['Not a BirrTrack backup.'];
   const d=p.data, ids={};
   Object.keys(d).forEach(k=>{ if(!STORES.includes(k)) bad(`Unsupported section "${k}".`); });
   for(const s of STORES){
@@ -48,5 +53,6 @@ export function validateBackup(p){
     if(l.repayments!==undefined && !Array.isArray(l.repayments)){ bad(`${w}: invalid repayments.`); continue; }
     for(const r of l.repayments||[]){ const rw=`${w} repayment`; if(!r){ bad(`${rw}: empty.`); continue; } amount(r,rw); date(r,rw); ref('accounts',r.accountId,rw); }
   }
+  for(const a of d.adjustments||[]){ const w=`Adjustment ${a.id}`; date(a,w); ref('accounts',a.accountId,w); if(![a.amount,a.actual,a.calculated].every(Number.isFinite)) bad(`${w}: invalid amount.`); }
   return errors;
 }

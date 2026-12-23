@@ -1,10 +1,10 @@
-import { STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup } from './lib.js';
-const APP_VERSION = '1.1.0';
+import { STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents } from './lib.js';
+const APP_VERSION = '1.2.0';
 const IS_BETA = document.documentElement.dataset.channel === 'beta';
 const MONTHS = ['መስከረም','ጥቅምት','ኅዳር','ታኅሣሥ','ጥር','የካቲት','መጋቢት','ሚያዝያ','ግንቦት','ሰኔ','ሐምሌ','ነሐሴ','ጳጉሜ'];
 const MONTHS_EN = ['Meskerem','Tikimt','Hidar','Tahsas','Tir','Yekatit','Megabit','Miazia','Ginbot','Sene','Hamle','Nehase','Pagumen'];
 const DB_NAME = 'birrtrack-db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 const DEFAULT_CAT_EMOJI = {
   'Transportation':'🚌','Lunch':'🍽️','Personal':'🧴','Utilities':'💡','Home':'🏠','Other Expense':'🧾',
@@ -54,7 +54,8 @@ function openDB(){
   return new Promise((resolve,reject)=>{
     const req=indexedDB.open(DB_NAME,DB_VERSION);
     req.onupgradeneeded=()=>{ const db=req.result; STORES.forEach(s=>{ if(!db.objectStoreNames.contains(s)) db.createObjectStore(s,{keyPath:'id'}); }); };
-    req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error);
+    req.onsuccess=()=>{ req.result.onversionchange=()=>req.result.close(); resolve(req.result); }; req.onerror=()=>reject(req.error);
+    req.onblocked=()=>alert('Close other BirrTrack windows or tabs to finish updating.');
   });
 }
 async function storeOp(store, mode, fn){ const db=await openDB(); return new Promise((resolve,reject)=>{ const tx=db.transaction(store,mode); const os=tx.objectStore(store); const req=fn(os); req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error); }); }
@@ -100,8 +101,8 @@ async function seed(){
   }
 }
 async function load(){
-  const [transactions,loans,transfers,accounts,categories,settings,templates]=await Promise.all(STORES.map(s=>db.all(s)));
-  state.data={transactions,loans,transfers,accounts,categories,settings,templates};
+  const [transactions,loans,transfers,accounts,categories,settings,templates,adjustments]=await Promise.all(STORES.map(s=>db.all(s)));
+  state.data={transactions,loans,transfers,accounts,categories,settings,templates,adjustments};
 }
 function accountName(idv){ return state.data.accounts.find(a=>a.id===idv)?.name || 'Unknown'; }
 function categoryName(idv){ return state.data.categories.find(c=>c.id===idv)?.name || 'Other'; }
@@ -135,7 +136,7 @@ function accountBalanceAt(accountId,year,month){
     (l.repayments||[]).forEach(r=>{if(r.accountId===accountId && dateKey(r.date)<=cutoff) bal+=Number(r.amount);});
   });
   state.data.transfers.forEach(t=>{if(dateKey(t.date)<=cutoff){if(t.fromAccountId===accountId) bal-=Number(t.amount);if(t.toAccountId===accountId) bal+=Number(t.amount);}});
-  return bal;
+  return bal+adjustmentTotal(state.data.adjustments,accountId,cutoff);
 }
 function accountActivity(accountId){
   const out=[];
@@ -148,6 +149,7 @@ function accountActivity(accountId){
     if(t.fromAccountId===accountId) out.push({id:t.id,date:t.date,label:`Transfer to ${accountName(t.toAccountId)}`,amount:-Number(t.amount),kind:'transfer'});
     if(t.toAccountId===accountId) out.push({id:t.id,date:t.date,label:`Transfer from ${accountName(t.fromAccountId)}`,amount:Number(t.amount),kind:'transfer'});
   });
+  state.data.adjustments.forEach(x=>{if(x.accountId===accountId)out.push({id:x.id,date:x.date,label:`Balance adjustment${x.note?` · ${x.note}`:''}`,amount:Number(x.amount),kind:'adjustment'});});
   return out.sort(newestFirst);
 }
 function financialInsights(year,month){
@@ -307,7 +309,7 @@ function accountBalance(accountId){
   const a=state.data.accounts.find(x=>x.id===accountId); let bal=Number(a?.openingBalance||0);
   state.data.transactions.forEach(t=>{ if(t.accountId===accountId) bal += t.type==='income'?Number(t.amount):-Number(t.amount); });
   state.data.loans.forEach(l=>{ if(l.accountId===accountId) bal-=Number(l.amount); (l.repayments||[]).forEach(r=>{if(r.accountId===accountId) bal+=Number(r.amount);}); });
-  state.data.transfers.forEach(t=>{if(t.fromAccountId===accountId) bal-=Number(t.amount);if(t.toAccountId===accountId) bal+=Number(t.amount);}); return bal;
+  state.data.transfers.forEach(t=>{if(t.fromAccountId===accountId) bal-=Number(t.amount);if(t.toAccountId===accountId) bal+=Number(t.amount);}); return bal+adjustmentTotal(state.data.adjustments,accountId);
 }
 function accountUsage(accountId){
   return {
@@ -315,7 +317,8 @@ function accountUsage(accountId){
     loans:state.data.loans.filter(l=>l.accountId===accountId).length,
     repayments:state.data.loans.reduce((n,l)=>n+(l.repayments||[]).filter(r=>r.accountId===accountId).length,0),
     transfers:state.data.transfers.filter(t=>t.fromAccountId===accountId||t.toAccountId===accountId).length,
-    templates:state.data.templates.filter(t=>t.accountId===accountId).length
+    templates:state.data.templates.filter(t=>t.accountId===accountId).length,
+    adjustments:state.data.adjustments.filter(a=>a.accountId===accountId).length
   };
 }
 function accountUsageTotal(u){ return Object.values(u).reduce((s,n)=>s+n,0); }
@@ -326,10 +329,11 @@ function accounts(){
   const historyMax=selected?Math.max(1,...historyMonths.map(x=>Math.abs(x.balance))):1;
   const activity=selected?accountActivity(selected.id).slice(0,10):[];
   return layout(`<div class="page-head"><div><h1>Accounts</h1><p>Balances, transfers and account history.</p></div><div class="page-actions"><button class="btn secondary" data-action="addTransfer">⇄ Transfer</button><button class="btn" data-action="addAccount">＋ Account</button></div></div>
-    <div class="grid account-grid">${state.data.accounts.map(a=>`<section class="card account-card ${state.accountHistoryId===a.id?'selected':''}"><div class="row"><div class="acc-badge">${accEmoji(a)}</div><div><div class="row-title">${esc(a.name)}</div><div class="row-sub">${esc(a.type)} · opening ${money(a.openingBalance)}</div></div><div><div class="amount">${money(accountBalance(a.id))}</div><div class="row-actions" style="justify-content:flex-end;margin-top:6px"><button class="chip" data-account-history="${a.id}">History</button><button class="chip" data-edit-account="${a.id}">Edit</button><button class="chip" data-delete-account="${a.id}">Delete</button></div></div></div></section>`).join('')}</div>
+    <div class="grid account-grid">${state.data.accounts.map(a=>`<section class="card account-card ${state.accountHistoryId===a.id?'selected':''}"><div class="row"><div class="acc-badge">${accEmoji(a)}</div><div><div class="row-title">${esc(a.name)}</div><div class="row-sub">${esc(a.type)} · opening ${money(a.openingBalance)}</div></div><div><div class="amount">${money(accountBalance(a.id))}</div><div class="row-actions" style="justify-content:flex-end;margin-top:6px"><button class="chip" data-account-history="${a.id}">History</button><button class="chip" data-reconcile="${a.id}">Reconcile</button><button class="chip" data-edit-account="${a.id}">Edit</button><button class="chip" data-delete-account="${a.id}">Delete</button></div></div></div></section>`).join('')}</div>
     ${selected?`<section class="card account-history-card" style="margin-top:12px"><div class="section-title"><div><h2>${accEmoji(selected)} ${esc(selected.name)} balance history</h2><div class="row-sub">${state.reportYear} E.C. monthly closing balances</div></div><button class="chip" data-close-account-history>Close</button></div>
       <div class="account-history-chart">${historyMonths.map(x=>`<div class="history-col"><div class="history-bar-wrap"><i class="${x.balance>=0?'positive':'negative'}" style="height:${Math.max(3,Math.abs(x.balance)/historyMax*100)}%"></i></div><span>${MONTHS_EN[x.month-1].slice(0,3)}</span><small>${Number(x.balance).toLocaleString(undefined,{maximumFractionDigits:0})}</small></div>`).join('')}</div>
       <div class="section-title history-activity-title"><h2>Recent account activity</h2></div>${activity.length?`<div class="list">${activity.map(x=>`<div class="row"><div><div class="row-title">${esc(x.label)}</div><div class="row-sub">${dateText(x.date)}</div></div><div class="amount ${x.amount>=0?'income-text':'expense-text'}">${x.amount>=0?'+':'-'}${money(Math.abs(x.amount))}</div></div>`).join('')}</div>`:'<div class="empty">No account activity yet.</div>'}</section>`:''}
+    ${state.data.adjustments.length?`<section class="card" style="margin-top:12px"><div class="section-title"><h2>⚖️ Reconciliation history</h2></div><div class="list">${[...state.data.adjustments].sort(newestFirst).map(x=>`<div class="row"><div><div class="row-title">${accountLabel(x.accountId)}</div><div class="row-sub">${dateText(x.date)} · app ${money(x.calculated)} → actual ${money(x.actual)}${x.note?` · ${esc(x.note)}`:''}</div></div><div class="row-end"><div class="amount">${x.amount>0?'+':''}${money(x.amount)}</div><div class="row-actions"><button class="chip" data-delete-adjustment="${x.id}" title="Delete">✕</button></div></div></div>`).join('')}</div></section>`:''}
     <section class="card" style="margin-top:12px"><div class="section-title"><h2>⇄ Transfer history</h2><button class="btn small secondary" data-action="addTransfer">＋ Transfer</button></div>${transfers.length?`<div class="list">${transfers.map(t=>`<div class="row"><div><div class="row-title">${accountLabel(t.fromAccountId)} → ${accountLabel(t.toAccountId)}</div><div class="row-sub">${dateText(t.date)}${t.note?` · ${esc(t.note)}`:''}</div></div><div class="row-end"><div class="amount">${money(t.amount)}</div><div class="row-actions"><button class="chip" data-edit-transfer="${t.id}" title="Edit">✎</button><button class="chip" data-delete-transfer="${t.id}" title="Delete">✕</button></div></div></div>`).join('')}</div>`:'<div class="empty">No transfers yet.</div>'}</section>`);
 }
 function settings(){
@@ -414,6 +418,7 @@ function modalHTML(){
   }
   if(m.type==='loan'){ const l=m.loanId?state.data.loans.find(x=>x.id===m.loanId):null; const paid=l?loanPaid(l):0; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${l?'✎ Edit loan':'🤝 New loan'}</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="loanForm">${l&&paid?`<div class="notice">Already repaid: <strong>${money(paid)}</strong>. The loan amount cannot be reduced below this.</div>`:''}<div class="form-grid" style="margin-top:${l&&paid?'12px':'0'}"><div class="field"><label>Person</label><input id="loanPerson" value="${l?esc(l.person):''}" required></div><div class="field"><label>Amount loaned (ETB)</label><input id="loanAmount" type="number" step="0.01" min="${Math.max(0.01,paid)}" value="${l?l.amount:''}" required></div><div class="field"><label>Paid from</label><select id="loanAccount">${state.data.accounts.map(a=>`<option value="${a.id}" ${l?.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div>${dateFields('loan',l?.date||currentEthiopianDate())}<div class="field full"><label>Note</label><textarea id="loanNote">${l?esc(l.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">${l?'Save changes':'Save loan'}</button></div></form></div></div>`; }
   if(m.type==='repay') { const l=state.data.loans.find(x=>x.id===m.loanId); const r=m.repaymentId?(l.repayments||[]).find(x=>x.id===m.repaymentId):null; const maxAmount=loanOutstanding(l)+(r?Number(r.amount):0); return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${r?'✎ Edit repayment':`💵 Repayment from ${esc(l.person)}`}</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="repayForm"><div class="notice">Available principal: <strong>${money(maxAmount)}</strong>. Principal repayments are not counted as income.</div><div class="form-grid" style="margin-top:12px"><div class="field"><label>Principal returned (ETB)</label><input id="repayAmount" type="number" step="0.01" min="0.01" max="${maxAmount}" value="${r?r.amount:''}" required></div><div class="field"><label>Received into</label><select id="repayAccount">${state.data.accounts.map(a=>`<option value="${a.id}" ${r?.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div>${dateFields('repay',r?.date||currentEthiopianDate())}<div class="field full"><label>Note</label><textarea id="repayNote">${r?esc(r.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">${r?'Save changes':'Save repayment'}</button></div></form></div></div>`; }
+  if(m.type==='reconcile'){ const bal=toCents(accountBalance(m.accountId)); return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>⚖️ Reconcile ${accountLabel(m.accountId)}</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="reconcileForm"><div class="notice">BirrTrack balance: <strong>${money(bal)}</strong>. A difference is saved as a dated adjustment, not as income or expense.</div><div class="form-grid" style="margin-top:12px"><div class="field full"><label>Actual balance (ETB)</label><input id="recActual" type="number" inputmode="decimal" step="0.01" data-calculated="${bal}" required></div><div class="field full"><div id="recDiff" class="muted" aria-live="polite">Enter the balance your bank or wallet shows.</div></div><div class="field full"><label>Note</label><textarea id="recNote"></textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
   if(m.type==='account'){ const a=m.accountId?state.data.accounts.find(x=>x.id===m.accountId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${a?'✎ Edit':'➕ Add'} account</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="accountForm"><div class="form-grid"><div class="field"><label>Name</label><input id="accName" value="${a?esc(a.name):''}" required></div><div class="field"><label>Type</label><select id="accType">${['Checking','Savings','Wallet','Cash','Other'].map(x=>`<option ${a?.type===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="field full"><label>Opening balance (ETB)</label><input id="accOpening" type="number" step="0.01" value="${a?.openingBalance||0}"></div><div class="field full"><label>Emoji</label><input id="accEmojiInput" value="${a?esc(a.emoji||''):''}" maxlength="4" placeholder="🏦"></div><div class="field full"><div class="chips">${ACCOUNT_EMOJI_PICKS.map(e=>`<button type="button" class="chip" data-action="pickEmoji" data-emoji="${e}" data-target="accEmojiInput">${e}</button>`).join('')}</div></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
   if(m.type==='transfer'){ const t=m.transferId?state.data.transfers.find(x=>x.id===m.transferId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${t?'✎ Edit transfer':'⇄ Transfer between accounts'}</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="transferForm"><div class="form-grid"><div class="field"><label>From</label><select id="trFrom">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.fromAccountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field"><label>To</label><select id="trTo">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.toAccountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field"><label>Amount (ETB)</label><input id="trAmount" type="number" step="0.01" min="0.01" value="${t?t.amount:''}" required></div>${dateFields('tr',t?.date||currentEthiopianDate())}<div class="field full"><label>Note</label><textarea id="trNote">${t?esc(t.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">${t?'Save changes':'Transfer'}</button></div></form></div></div>`; }
   if(m.type==='category'){ const c=m.categoryId?state.data.categories.find(x=>x.id===m.categoryId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${c?'✎ Edit':'➕ Add'} category</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="categoryForm"><div class="form-grid"><div class="field"><label>Name</label><input id="catName" value="${c?esc(c.name):''}" required></div><div class="field"><label>Type</label><select id="catType"><option value="expense" ${c?.type!=='income'?'selected':''}>💸 Expense</option><option value="income" ${c?.type==='income'?'selected':''}>💰 Income</option></select></div><div class="field full"><label>Emoji</label><input id="catEmojiInput" value="${c?esc(c.emoji||''):''}" maxlength="4" placeholder="🏷️"></div><div class="field full"><div class="chips">${CATEGORY_EMOJI_PICKS.map(e=>`<button type="button" class="chip" data-action="pickEmoji" data-emoji="${e}" data-target="catEmojiInput">${e}</button>`).join('')}</div></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
@@ -441,7 +446,8 @@ function readDate(prefix){ const year=Number(document.querySelector(`#${prefix}Y
 function download(name,text,type='application/json'){ const blob=new Blob([text],{type}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000); }
 async function exportBackup(){
   const d=currentEthiopianDate(); const data={}; for(const s of STORES) data[s]=await db.all(s);
-  const payload={backupVersion:1,calendar:'ethiopian',createdAt:new Date().toISOString(),ethiopianCreatedDate:d,data}; download(`birrtrack-backup-${d.year}-${String(d.month).padStart(2,'0')}-${String(d.day).padStart(2,'0')}.json`,JSON.stringify(payload,null,2));
+  if(!data.adjustments.length) delete data.adjustments;
+  const payload={backupVersion:data.adjustments?2:1,calendar:'ethiopian',createdAt:new Date().toISOString(),ethiopianCreatedDate:d,data}; download(`birrtrack-backup-${d.year}-${String(d.month).padStart(2,'0')}-${String(d.day).padStart(2,'0')}.json`,JSON.stringify(payload,null,2));
 }
 function exportCSV(){
   const rows=[['Date (E.C.)','Type','Category','Account','Amount ETB','Note'],...[...state.data.transactions].sort(SORTS.oldest[1]).map(t=>[`${t.date.year}-${String(t.date.month).padStart(2,'0')}-${String(t.date.day).padStart(2,'0')}`,t.type,categoryName(t.categoryId),accountName(t.accountId),t.amount,t.note||''])];
@@ -525,6 +531,10 @@ function bind(){
   document.querySelectorAll('[data-delete-repayment]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this repayment?'))return;const l=state.data.loans.find(x=>x.id===b.dataset.loanId);l.repayments=(l.repayments||[]).filter(r=>r.id!==b.dataset.deleteRepayment);await db.put('loans',l);toast('Repayment deleted');});
   document.querySelectorAll('[data-account-history]').forEach(b=>b.onclick=()=>{state.accountHistoryId=b.dataset.accountHistory;render();});
   document.querySelectorAll('[data-close-account-history]').forEach(b=>b.onclick=()=>{state.accountHistoryId=null;render();});
+  document.querySelectorAll('[data-reconcile]').forEach(b=>b.onclick=()=>{state.modal={type:'reconcile',accountId:b.dataset.reconcile};render();});
+  document.querySelector('#recActual')?.addEventListener('input',e=>{const d=toCents(Number(e.target.value)-Number(e.target.dataset.calculated));document.querySelector('#recDiff').textContent=e.target.value===''?'':d===0?'Balances match.':`Difference: ${d>0?'+':''}${money(d)}`;});
+  document.querySelector('#reconcileForm')?.addEventListener('submit',async e=>{e.preventDefault();const input=document.querySelector('#recActual');const calculated=Number(input.dataset.calculated),actual=Number(input.value),accountId=state.modal.accountId;await db.put('adjustments',{id:id('adj'),accountId,date:currentEthiopianDate(),calculated,actual,amount:toCents(actual-calculated),note:document.querySelector('#recNote').value.trim()});state.modal=null;toast('Account reconciled');});
+  document.querySelectorAll('[data-delete-adjustment]').forEach(b=>b.onclick=async()=>{if(confirm('Delete this reconciliation? The account balance will change back.')){await db.del('adjustments',b.dataset.deleteAdjustment);toast('Reconciliation deleted');}});
   document.querySelectorAll('[data-edit-account]').forEach(b=>b.onclick=()=>{state.modal={type:'account',accountId:b.dataset.editAccount};render();});
   document.querySelectorAll('[data-delete-account]').forEach(b=>b.onclick=async()=>{const aid=b.dataset.deleteAccount;if(state.data.accounts.length<=1){alert('Keep at least one account so transactions and loans always have somewhere to be recorded.');return;}const u=accountUsage(aid);if(accountUsageTotal(u)>0){const used=Object.entries(u).filter(([,n])=>n).map(([k,n])=>`${n} ${k}`).join(', ');alert(`This account is still used by ${used}. Move or delete those records first, then delete the account.`);return;}const a=accountObj(aid);if(confirm(`Delete ${a?.name||'this account'}?`)){await db.del('accounts',aid);const prefs=await getPrefs();if(prefs.lastAccountId===aid){prefs.lastAccountId=null;await savePrefs(prefs);}toast('Account deleted');}});
   document.querySelectorAll('[data-edit-transfer]').forEach(b=>b.onclick=()=>{state.modal={type:'transfer',transferId:b.dataset.editTransfer};render();});

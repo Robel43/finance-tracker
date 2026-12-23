@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 (Beta candidate)
+- Account reconciliation with history. Adjustments change balances only, never income, expense or reports.
+- Backups containing adjustments use version 2; version 1 files still restore.
+
+Rollback: the database moves to version 3, so older app code cannot open it. Fix forward, keeping DB_VERSION 3.
+
 ## 1.1.0 (Beta candidate, not released)
 - Same-day records now show newest first; new sort options on Entries.
 - "Update now" notice, app version in Settings, fresh files on each release.

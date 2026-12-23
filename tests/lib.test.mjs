@@ -38,10 +38,22 @@ test('valid v1 backup is accepted and not modified', () => {
 });
 test('invalid backups are rejected', () => {
   const cases = [
-    p => p.backupVersion = 2, p => p.data.extra = [], p => p.data.accounts = [],
+    p => p.backupVersion = 3, p => p.data.extra = [], p => p.data.accounts = [],
     p => p.data.transactions[0].amount = 'x', p => p.data.transactions[0].accountId = 'gone',
     p => p.data.transactions.push(p.data.transactions[0]), p => p.data.transfers[0].date = date(13, 7),
     p => p.data.loans[0].repayments = [null]
   ];
   for (const change of cases) { const p = backup(); change(p); assert.ok(validateBackup(p).length, String(change)); }
+});
+
+test('adjustments: cutoff, version 2 backup and validation', async () => {
+  const { adjustmentTotal } = await import('../lib.js');
+  const list = [{ id: id('adj', 9), accountId: 'acc_a', date: date(4, 14), amount: -650, calculated: 1000, actual: 350 }];
+  assert.equal(adjustmentTotal(list, 'acc_a'), -650);
+  assert.equal(adjustmentTotal(list, 'acc_a', dateKey(date(3, 30))), 0);
+  assert.equal(adjustmentTotal(list, 'acc_b'), 0);
+  const p = backup(); p.backupVersion = 2; p.data.adjustments = list;
+  assert.deepEqual(validateBackup(p), []);
+  p.data.adjustments = [{ ...list[0], accountId: 'gone' }];
+  assert.ok(validateBackup(p).length);
 });
