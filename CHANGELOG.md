@@ -54,3 +54,6 @@ Rollback: revert the release commit and raise the cache name in `sw.js` (never r
 - Add default amount masking, Spending category selection, swipe month navigation, independent comparison year and day/week/month trend selection.
 - Refresh offline cache version; preserve existing database and financial library.
 - Pending: full browser regression, privacy audit, local font and continuous chart morphing.
+
+## 2.0.0-preview.2
+- Midnight Violet theme, compact expandable wallets, SVG navigation and privacy controls, simplified Home and Insights layout.

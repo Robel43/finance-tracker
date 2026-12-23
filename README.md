@@ -268,3 +268,6 @@ Home contains balances, monthly totals, quick actions and recent entries/categor
 
 ### v2.0 preview 1
 Porcelain and Olive themes, floating navigation, session-only amount masking, Spending view, period B year selection, and interactive trend controls. This is a beta candidate: see the Codex test plan before deployment. Font fallback remains in use until a licensed local Plus Jakarta Sans asset is supplied. No database migration.
+
+### Preview 2
+Midnight Violet dark theme and Porcelain light theme. Amounts start hidden; use the eye icon to reveal them. Tap a wallet to expand its management actions and history.
