@@ -90,3 +90,15 @@ export function categoryPath(id,categories){
 export function categoryMatches(id,target,categories){
   const seen=new Set();while(id&&!seen.has(id)){if(id===target)return true;seen.add(id);id=categories.find(c=>c.id===id)?.parentId;}return false;
 }
+
+// Direct amounts remain the accounting source; rollups are display-only.
+export function categoryRollup(id,categories,spent){
+  return toCents(Object.entries(spent).reduce((sum,[cid,amount])=>sum+(categoryMatches(cid,id,categories)?Number(amount):0),0));
+}
+export function groupConversion(categories,group,newId){
+  const members=categories.filter(c=>c.type==='expense'&&c.group===group);
+  const existing=categories.find(c=>c.type==='expense'&&!c.parentId&&c.name.trim().toLowerCase()===group.trim().toLowerCase());
+  const parent=existing||{id:newId,name:group,type:'expense',emoji:'📁',parentId:null,group:''};
+  const ids=new Set(members.map(c=>c.id));
+  return [{...parent,group:''},...members.filter(c=>c.id!==parent.id).map(c=>({...c,group:'',parentId:!c.parentId||!ids.has(c.parentId)?parent.id:c.parentId}))];
+}

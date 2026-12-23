@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.1 (Beta candidate)
+- Convert legacy groups to parent categories, display category trees and informational parent spending rollups. No database change.
+
 ## 1.5.0 (Beta candidate)
 - Parent categories, searchable tags and split allocations.
 - Category totals and budgets use allocations; balances still use the original transaction.

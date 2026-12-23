@@ -87,3 +87,11 @@ splitTest('split allocations and category hierarchy',()=>{
 });
 
 test('v3 split backup validation',()=>{const p=backup();p.backupVersion=3;p.data.categories=[{id:'cat_a',type:'expense',name:'Home'},{id:'cat_b',type:'expense',name:'Food',parentId:'cat_a'}];Object.assign(p.data.transactions[0],{tags:['essential'],splits:[{categoryId:'cat_a',amount:4},{categoryId:'cat_b',amount:6}]});assert.deepEqual(validateBackup(p),[]);p.data.transactions[0].splits[1].amount=7;assert.ok(validateBackup(p).length);p.data.transactions[0].splits[1].amount=6;p.data.categories[0].parentId='cat_b';assert.ok(validateBackup(p).length);});
+
+import { groupConversion, categoryRollup } from '../lib.js';
+test('group conversion preserves ids and rolls up direct and descendant amounts once',()=>{
+ const cats=[{id:'e',name:'Electricity',type:'expense',group:'Utilities'},{id:'w',name:'Wifi',type:'expense',group:'Utilities'}];
+ const converted=groupConversion(cats,'Utilities','u');
+ assert.equal(converted.length,3);assert.equal(converted[1].parentId,'u');assert.equal(converted[2].parentId,'u');
+ assert.equal(categoryRollup('u',converted,{e:150,w:100,u:20}),270);
+});
