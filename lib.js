@@ -59,3 +59,11 @@ export function validateBackup(p){
 
 // Same type, amount, category, account and date as an existing transaction.
 export const findDuplicate=(list,t)=>list.find(x=>x.id!==t.id && ['type','categoryId','accountId'].every(k=>x[k]===t[k]) && Number(x.amount)===Number(t.amount) && dateKey(x.date)===dateKey(t.date));
+
+// Budgets are plans only: they never create transactions or change balances.
+export function budgetSummary(budget,spent){
+  const limits=budget?.limits||{};
+  const rows=[...new Set([...Object.keys(limits),...Object.keys(spent)])].map(categoryId=>({categoryId,limit:Number(limits[categoryId])||0,spent:spent[categoryId]||0}));
+  const total=Number(budget?.total)||rows.reduce((s,r)=>s+r.limit,0);
+  return {rows,total,spent:rows.reduce((s,r)=>s+r.spent,0)};
+}

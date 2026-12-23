@@ -65,3 +65,11 @@ test('duplicate detection', async () => {
   assert.equal(findDuplicate([a], a), undefined);
   assert.equal(findDuplicate([a], { ...a, id: 'new', amount: 11 }), undefined);
 });
+
+test('budget summary', async () => {
+  const { budgetSummary } = await import('../lib.js');
+  const s = budgetSummary({ limits: { a: 100, b: 50 } }, { a: 120, c: 5 });
+  assert.equal(s.total, 150);
+  assert.equal(s.spent, 125);
+  assert.equal(budgetSummary({ total: 500, limits: { a: 100 } }, {}).total, 500);
+});

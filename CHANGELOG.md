@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.0 (Beta candidate)
+- Monthly budgets with copy from previous month, and category groups. Stored in settings; no database change.
+
 ## 1.3.0 (Beta candidate)
 - Recovery snapshots before restore and delete-all, duplicate warning, undo for deletions.
 
