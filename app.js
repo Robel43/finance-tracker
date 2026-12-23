@@ -1,5 +1,5 @@
-import { STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents } from './lib.js';
-const APP_VERSION = '1.2.1';
+import { STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents, findDuplicate } from './lib.js';
+const APP_VERSION = '1.3.0';
 const IS_BETA = document.documentElement.dataset.channel === 'beta';
 const MONTHS = ['መስከረም','ጥቅምት','ኅዳር','ታኅሣሥ','ጥር','የካቲት','መጋቢት','ሚያዝያ','ግንቦት','ሰኔ','ሐምሌ','ነሐሴ','ጳጉሜ'];
 const MONTHS_EN = ['Meskerem','Tikimt','Hidar','Tahsas','Tir','Yekatit','Megabit','Miazia','Ginbot','Sene','Hamle','Nehase','Pagumen'];
@@ -85,6 +85,35 @@ function dialog(message,buttons){
 }
 const tell=message=>dialog(message,[['OK','btn','ok']]);
 const ask=(message,okLabel='Delete')=>dialog(message,[['Cancel','btn secondary','no'],[okLabel,'btn danger','yes']]);
+// Recovery snapshots live in their own database, so clearing or restoring app data never touches them.
+async function snapshotOp(mode,fn){
+  const conn=await new Promise((resolve,reject)=>{ const r=indexedDB.open('birrtrack-snapshots',1); r.onupgradeneeded=()=>r.result.createObjectStore('snaps',{keyPath:'id'}); r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error); });
+  return new Promise((resolve,reject)=>{ const tx=conn.transaction('snaps',mode); const req=fn(tx.objectStore('snaps')); tx.oncomplete=()=>{conn.close();resolve(req.result);}; tx.onabort=()=>{conn.close();reject(tx.error);}; });
+}
+const listSnapshots=async()=>(await snapshotOp('readonly',o=>o.getAll())).sort((a,b)=>b.id-a.id);
+async function takeSnapshot(reason){
+  const data={}; for(const s of STORES) data[s]=await db.all(s);
+  await snapshotOp('readwrite',o=>o.put({id:Date.now(),reason,data}));
+  for(const old of (await listSnapshots()).slice(3)) await snapshotOp('readwrite',o=>o.delete(old.id));
+}
+function offerUndo(message,undo){
+  document.querySelector('.undo-bar')?.remove();
+  const bar=document.createElement('div'); bar.className='undo-bar'; bar.setAttribute('role','status');
+  const text=document.createElement('span'); text.textContent=message;
+  const button=document.createElement('button'); button.className='btn small'; button.textContent='Undo';
+  button.onclick=async()=>{ bar.remove(); try{ await undo(); await render(); }catch(err){ tell(err.message); } };
+  bar.append(text,button); document.body.appendChild(bar); setTimeout(()=>bar.remove(),7000);
+}
+async function removeWithUndo(store,recordId,message){
+  const record=(await db.all(store)).find(x=>x.id===recordId); if(!record) return;
+  await db.del(store,recordId); await render();
+  offerUndo(message,async()=>{
+    const accounts=new Set((await db.all('accounts')).map(a=>a.id));
+    const used=[record.accountId,record.fromAccountId,record.toAccountId,...(record.repayments||[]).map(r=>r.accountId)].filter(Boolean);
+    if(!used.every(a=>accounts.has(a))) throw new Error('Cannot undo: the account for this record no longer exists.');
+    await db.put(store,record);
+  });
+}
 async function getPrefs(){
   const all=await db.all('settings');
   return all.find(s=>s.id==='prefs') || {id:'prefs', lastAccountId:null, lastCategoryId:{}};
@@ -117,6 +146,7 @@ async function seed(){
 async function load(){
   const [transactions,loans,transfers,accounts,categories,settings,templates,adjustments]=await Promise.all(STORES.map(s=>db.all(s)));
   state.data={transactions,loans,transfers,accounts,categories,settings,templates,adjustments};
+  state.data.snapshots=await listSnapshots().catch(()=>[]);
 }
 function accountName(idv){ return state.data.accounts.find(a=>a.id===idv)?.name || 'Unknown'; }
 function categoryName(idv){ return state.data.categories.find(c=>c.id===idv)?.name || 'Other'; }
@@ -360,6 +390,7 @@ function settings(){
     <section class="card"><div class="section-title"><h2>🏷️ Categories</h2><button class="btn small" data-action="addCategory">＋ Add</button></div><div class="cat-group"><h3>Expense</h3><div class="chips">${expenseCats.length?expenseCats.map(catChip).join(''):'<span class="muted">None yet.</span>'}</div></div><div class="cat-group" style="margin-top:12px"><h3>Income</h3><div class="chips">${incomeCats.length?incomeCats.map(catChip).join(''):'<span class="muted">None yet.</span>'}</div></div></section>
     <section class="card"><div class="section-title"><h2>⚡ Recurring templates</h2><button class="btn small" data-action="addTemplate">＋ Add</button></div>${state.data.templates.length?`<div class="list">${state.data.templates.map(t=>`<div class="row"><div><div class="row-title">${categoryLabel(t.categoryId)} ${esc(t.label)}</div><div class="row-sub">${t.type==='income'?'Income':'Expense'} · ${accountLabel(t.accountId)}${t.amount?` · ${money(t.amount)}`:' · amount set when logging'}</div></div><div style="display:flex;gap:6px"><button class="chip" data-edit-template="${t.id}">Edit</button><button class="chip" data-delete-template="${t.id}">Delete</button></div></div>`).join('')}</div>`:'<div class="empty">No templates yet. Add one for things like Salary or Rent to log them in one tap from the dashboard.</div>'}</section>
     <section class="card"><div class="section-title"><h2>📊 Data summary</h2></div><div class="metric"><span>App version</span><strong>${APP_VERSION}${IS_BETA?' beta':''}</strong></div><div class="metric"><span>Transactions</span><strong>${state.data.transactions.length}</strong></div><div class="metric"><span>Loans</span><strong>${state.data.loans.length}</strong></div><div class="metric"><span>Accounts</span><strong>${state.data.accounts.length}</strong></div></section>
+    <section class="card"><div class="section-title"><div><h2>🛟 Recovery snapshots</h2><div class="row-sub">Last 3, saved on this device before a restore or delete-all. Not a replacement for backups.</div></div></div>${state.data.snapshots.length?`<div class="list">${state.data.snapshots.map(x=>`<div class="row"><div><div class="row-title">${esc(x.reason)}</div><div class="row-sub">${new Date(x.id).toLocaleString()} · ${x.data.transactions.length} transactions</div></div><button class="chip" data-restore-snapshot="${x.id}">Restore</button></div>`).join('')}</div>`:'<div class="empty">No snapshots yet.</div>'}</section>
     <section class="card"><div class="section-title"><h2>⚠️ Danger zone</h2></div><button class="btn danger" data-action="wipe">Delete all local data</button></section>
   </div>`);
 }
@@ -469,7 +500,7 @@ function exportCSV(){
 }
 
 function bindTxRowActions(){
-  document.querySelectorAll('[data-delete-tx]').forEach(b=>b.onclick=async()=>{ if(await ask('Delete this transaction?')){ await db.del('transactions',b.dataset.deleteTx); await load(); refreshTxList(); toast('Transaction deleted'); } });
+  document.querySelectorAll('[data-delete-tx]').forEach(b=>b.onclick=async()=>{ if(await ask('Delete this transaction?')){ await removeWithUndo('transactions',b.dataset.deleteTx,'Transaction deleted'); } });
   document.querySelectorAll('[data-edit-tx]').forEach(b=>b.onclick=()=>{ const tx=state.data.transactions.find(t=>t.id===b.dataset.editTx); state.modal={type:'tx', editId:tx.id, values:{type:tx.type,amount:tx.amount,categoryId:tx.categoryId,accountId:tx.accountId,note:tx.note||'',date:tx.date}}; render(); });
   document.querySelectorAll('[data-duplicate-tx]').forEach(b=>b.onclick=()=>{ const tx=state.data.transactions.find(t=>t.id===b.dataset.duplicateTx); state.modal={type:'tx', values:{type:tx.type,amount:tx.amount,categoryId:tx.categoryId,accountId:tx.accountId,note:tx.note||'',date:currentEthiopianDate()}}; render(); });
 }
@@ -503,8 +534,8 @@ function bind(){
     if(a==='clearAmount'){ const inp=document.querySelector('#txAmount'); if(inp) inp.value=''; return; }
     if(a==='txToday'){ const d=currentEthiopianDate(); const y=document.querySelector('#txYear'),m=document.querySelector('#txMonth'),day=document.querySelector('#txDay'); if(y)y.value=d.year;if(m)m.value=d.month;if(day)day.value=d.day; return; }
     if(a==='pickEmoji'){ const target=document.querySelector(`#${b.dataset.target}`); if(target) target.value=b.dataset.emoji; return; }
-    if(a==='wipe'){ if(await ask('Delete all local BirrTrack data? This cannot be undone unless you have a backup.','Delete all')){ for(const s of STORES) await db.clear(s); await seed(); toast('Local data deleted'); return; } }
-    if(a==='confirmImport'){ const p=state.modal.payload; try{ await restoreAll(p.data); }catch(err){ tell('Restore failed. Your existing data was not changed. '+(err?.message||'')); return; } state.modal=null; toast('Backup restored'); return; }
+    if(a==='wipe'){ if(await ask('Delete all local BirrTrack data? This keeps a recovery snapshot on this device, but export a backup first.','Delete all')){ try{ await takeSnapshot('Before deleting all data'); await restoreAll({}); }catch(err){ tell('Nothing was deleted. '+(err?.message||'')); return; } await seed(); toast('Local data deleted'); return; } }
+    if(a==='confirmImport'){ const p=state.modal.payload; try{ await takeSnapshot('Before restoring a file'); await restoreAll(p.data); }catch(err){ tell('Restore failed. Your existing data was not changed. '+(err?.message||'')); return; } state.modal=null; toast('Backup restored'); return; }
     render();
   });
   document.querySelector('#txType')?.addEventListener('change',syncCategorySelect);
@@ -539,20 +570,21 @@ function bind(){
   document.querySelector('#txFilterCategory')?.addEventListener('change',e=>{ state.txFilter.categoryId=e.target.value; refreshTxList(); });
   if(state.page==='transactions') bindTxRowActions();
   document.querySelectorAll('[data-edit-loan]').forEach(b=>b.onclick=()=>{state.modal={type:'loan',loanId:b.dataset.editLoan};render();});
-  document.querySelectorAll('[data-delete-loan]').forEach(b=>b.onclick=async()=>{if(await ask('Delete this loan and its repayment history?')){await db.del('loans',b.dataset.deleteLoan);toast('Loan deleted');}});
+  document.querySelectorAll('[data-delete-loan]').forEach(b=>b.onclick=async()=>{if(await ask('Delete this loan and its repayment history?')){await removeWithUndo('loans',b.dataset.deleteLoan,'Loan deleted');}});
   document.querySelectorAll('[data-repay-loan]').forEach(b=>b.onclick=()=>{state.modal={type:'repay',loanId:b.dataset.repayLoan};render();});
   document.querySelectorAll('[data-edit-repayment]').forEach(b=>b.onclick=()=>{state.modal={type:'repay',loanId:b.dataset.loanId,repaymentId:b.dataset.editRepayment};render();});
-  document.querySelectorAll('[data-delete-repayment]').forEach(b=>b.onclick=async()=>{if(!await ask('Delete this repayment?'))return;const l=state.data.loans.find(x=>x.id===b.dataset.loanId);l.repayments=(l.repayments||[]).filter(r=>r.id!==b.dataset.deleteRepayment);await db.put('loans',l);toast('Repayment deleted');});
+  document.querySelectorAll('[data-delete-repayment]').forEach(b=>b.onclick=async()=>{if(!await ask('Delete this repayment?'))return;const l=state.data.loans.find(x=>x.id===b.dataset.loanId);const gone=(l.repayments||[]).find(r=>r.id===b.dataset.deleteRepayment);l.repayments=(l.repayments||[]).filter(r=>r!==gone);await db.put('loans',l);await render();offerUndo('Repayment deleted',async()=>{const now=(await db.all('loans')).find(x=>x.id===l.id);if(!now||!accountObj(gone.accountId)||loanOutstanding(now)+0.000001<Number(gone.amount))throw new Error('Cannot undo: the loan or account has changed.');now.repayments=[...(now.repayments||[]),gone];await db.put('loans',now);});});
   document.querySelectorAll('[data-account-history]').forEach(b=>b.onclick=()=>{state.accountHistoryId=b.dataset.accountHistory;render();});
   document.querySelectorAll('[data-close-account-history]').forEach(b=>b.onclick=()=>{state.accountHistoryId=null;render();});
+  document.querySelectorAll('[data-restore-snapshot]').forEach(b=>b.onclick=async()=>{const snap=state.data.snapshots.find(x=>x.id===Number(b.dataset.restoreSnapshot));if(!snap||!await ask('Replace current data with this snapshot? Your current data is saved as a new snapshot first.','Restore'))return;try{await takeSnapshot('Before restoring a snapshot');await restoreAll(snap.data);toast('Snapshot restored');}catch(err){tell('Restore failed. Your data was not changed. '+(err?.message||''));}});
   document.querySelectorAll('[data-reconcile]').forEach(b=>b.onclick=()=>{state.modal={type:'reconcile',accountId:b.dataset.reconcile};render();});
   document.querySelector('#recActual')?.addEventListener('input',e=>{const d=toCents(Number(e.target.value)-Number(e.target.dataset.calculated));document.querySelector('#recDiff').textContent=e.target.value===''?'':d===0?'Balances match.':`Difference: ${d>0?'+':''}${money(d)}`;});
   document.querySelector('#reconcileForm')?.addEventListener('submit',async e=>{e.preventDefault();const input=document.querySelector('#recActual');const calculated=Number(input.dataset.calculated),actual=Number(input.value),accountId=state.modal.accountId;await db.put('adjustments',{id:id('adj'),accountId,date:currentEthiopianDate(),calculated,actual,amount:toCents(actual-calculated),note:document.querySelector('#recNote').value.trim()});state.modal=null;toast('Account reconciled');});
-  document.querySelectorAll('[data-delete-adjustment]').forEach(b=>b.onclick=async()=>{if(await ask('Delete this reconciliation? The account balance will change back.')){await db.del('adjustments',b.dataset.deleteAdjustment);toast('Reconciliation deleted');}});
+  document.querySelectorAll('[data-delete-adjustment]').forEach(b=>b.onclick=async()=>{if(await ask('Delete this reconciliation? The account balance will change back.')){await removeWithUndo('adjustments',b.dataset.deleteAdjustment,'Reconciliation deleted');}});
   document.querySelectorAll('[data-edit-account]').forEach(b=>b.onclick=()=>{state.modal={type:'account',accountId:b.dataset.editAccount};render();});
   document.querySelectorAll('[data-delete-account]').forEach(b=>b.onclick=async()=>{const aid=b.dataset.deleteAccount;if(state.data.accounts.length<=1){tell('Keep at least one account so transactions and loans always have somewhere to be recorded.');return;}const u=accountUsage(aid);if(accountUsageTotal(u)>0){const used=Object.entries(u).filter(([,n])=>n).map(([k,n])=>`${n} ${k}`).join(', ');tell(`This account is still used by ${used}. Move or delete those records first, then delete the account.`);return;}const a=accountObj(aid);if(await ask(`Delete ${a?.name||'this account'}?`)){await db.del('accounts',aid);const prefs=await getPrefs();if(prefs.lastAccountId===aid){prefs.lastAccountId=null;await savePrefs(prefs);}toast('Account deleted');}});
   document.querySelectorAll('[data-edit-transfer]').forEach(b=>b.onclick=()=>{state.modal={type:'transfer',transferId:b.dataset.editTransfer};render();});
-  document.querySelectorAll('[data-delete-transfer]').forEach(b=>b.onclick=async()=>{if(await ask('Delete this transfer?')){await db.del('transfers',b.dataset.deleteTransfer);toast('Transfer deleted');}});
+  document.querySelectorAll('[data-delete-transfer]').forEach(b=>b.onclick=async()=>{if(await ask('Delete this transfer?')){await removeWithUndo('transfers',b.dataset.deleteTransfer,'Transfer deleted');}});
   document.querySelectorAll('[data-log-template]').forEach(b=>b.onclick=()=>{ const t=state.data.templates.find(x=>x.id===b.dataset.logTemplate); state.modal={type:'tx', values:{type:t.type,amount:t.amount||'',categoryId:t.categoryId,accountId:t.accountId,note:t.note||'',date:currentEthiopianDate()}}; render(); });
   document.querySelectorAll('[data-edit-template]').forEach(b=>b.onclick=()=>{state.modal={type:'template',templateId:b.dataset.editTemplate};render();});
   document.querySelectorAll('[data-delete-template]').forEach(b=>b.onclick=async()=>{ if(await ask('Delete this template?')){await db.del('templates',b.dataset.deleteTemplate);toast('Template deleted');} });
@@ -563,10 +595,13 @@ function bind(){
     e.preventDefault();
     try{
       const type=document.querySelector('#txType').value;
+      const amount=Number(document.querySelector('#txAmount').value);
       const accountId=document.querySelector('#txAccount').value;
       const categoryId=document.querySelector('#txCategory').value;
       const isEdit=!!state.modal.editId;
-      await db.put('transactions',{id:isEdit?state.modal.editId:id('tx'),type,amount:Number(document.querySelector('#txAmount').value),categoryId,accountId,date:readDate('tx'),note:document.querySelector('#txNote').value.trim()});
+      const record={id:isEdit?state.modal.editId:id('tx'),type,amount,categoryId,accountId,date:readDate('tx'),note:document.querySelector('#txNote').value.trim()};
+      if(!isEdit && findDuplicate(state.data.transactions,record) && !await ask('An entry with the same amount, category, account and date already exists. Save it anyway?','Save anyway')) return;
+      await db.put('transactions',record);
       const prefs=await getPrefs(); prefs.lastAccountId=accountId; prefs.lastCategoryId={...(prefs.lastCategoryId||{}),[type]:categoryId}; await savePrefs(prefs);
       state.modal=null; toast(isEdit?'Transaction updated':'Transaction saved');
     }catch(err){tell(err.message);}

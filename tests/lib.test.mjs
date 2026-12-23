@@ -57,3 +57,11 @@ test('adjustments: cutoff, version 2 backup and validation', async () => {
   p.data.adjustments = [{ ...list[0], accountId: 'gone' }];
   assert.ok(validateBackup(p).length);
 });
+
+test('duplicate detection', async () => {
+  const { findDuplicate } = await import('../lib.js');
+  const a = tx(1, date(4, 14));
+  assert.ok(findDuplicate([a], { ...a, id: 'new' }));
+  assert.equal(findDuplicate([a], a), undefined);
+  assert.equal(findDuplicate([a], { ...a, id: 'new', amount: 11 }), undefined);
+});

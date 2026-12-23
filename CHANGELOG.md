@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.0 (Beta candidate)
+- Recovery snapshots before restore and delete-all, duplicate warning, undo for deletions.
+
 ## 1.2.0 (Beta candidate)
 - 1.2.1: all pop-ups use the app’s own dialog.
 - Account reconciliation with history. Adjustments change balances only, never income, expense or reports.

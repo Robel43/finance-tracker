@@ -56,3 +56,6 @@ export function validateBackup(p){
   for(const a of d.adjustments||[]){ const w=`Adjustment ${a.id}`; date(a,w); ref('accounts',a.accountId,w); if(![a.amount,a.actual,a.calculated].every(Number.isFinite)) bad(`${w}: invalid amount.`); }
   return errors;
 }
+
+// Same type, amount, category, account and date as an existing transaction.
+export const findDuplicate=(list,t)=>list.find(x=>x.id!==t.id && ['type','categoryId','accountId'].every(k=>x[k]===t[k]) && Number(x.amount)===Number(t.amount) && dateKey(x.date)===dateKey(t.date));
