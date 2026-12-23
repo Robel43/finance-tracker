@@ -56,6 +56,7 @@ export function validateBackup(p){
     for(const r of l.repayments||[]){ const rw=`${w} repayment`; if(!r){ bad(`${rw}: empty.`); continue; } amount(r,rw); date(r,rw); ref('accounts',r.accountId,rw); }
   }
   for(const a of d.adjustments||[]){ const w=`Adjustment ${a.id}`; date(a,w); ref('accounts',a.accountId,w); if(![a.amount,a.actual,a.calculated].every(Number.isFinite)) bad(`${w}: invalid amount.`); }
+  for(const g of d.settings||[]) if(g.id.startsWith('goal_')){try{validateGoal(g);}catch(e){bad(`Goal ${g.id}: ${e.message}`);}}
   return errors;
 }
 
@@ -102,3 +103,16 @@ export function groupConversion(categories,group,newId){
   const ids=new Set(members.map(c=>c.id));
   return [{...parent,group:''},...members.filter(c=>c.id!==parent.id).map(c=>({...c,group:'',parentId:!c.parentId||!ids.has(c.parentId)?parent.id:c.parentId}))];
 }
+
+// Goals earmark money only; no account or transaction writes.
+const goalCents=n=>typeof n==='number'&&Number.isFinite(n)&&Number.isSafeInteger(Math.round(n*100))&&Math.abs(n*100-Math.round(n*100))<0.0001;
+export function validateGoal(g){
+  if(typeof g.name!=='string'||!g.name.trim()||!goalCents(g.target)||g.target<=0)throw new Error('Enter a name and positive target.');
+  if(typeof g.archived!=='boolean'||!Array.isArray(g.movements))throw new Error('Invalid goal history.');
+  const validDate=d=>d&&[d.year,d.month,d.day].every(Number.isInteger)&&d.year>=1900&&d.year<=2300&&d.month>=1&&d.month<=13&&d.day>=1&&d.day<=daysInEthMonth(d.year,d.month);
+  if(g.deadline!==null&&!validDate(g.deadline))throw new Error('Invalid Ethiopian deadline.');
+  let cents=0;
+  for(const m of g.movements){if(!m||!goalCents(m.amount)||!m.amount||!validDate(m.date))throw new Error('Invalid contribution.');cents+=Math.round(m.amount*100);if(!Number.isSafeInteger(cents)||cents<0)throw new Error('Withdrawal exceeds earmarked savings.');}
+  return cents/100;
+}
+export function goalProgress(g){const saved=validateGoal(g);return {saved,remaining:Math.max(0,toCents(g.target-saved)),percent:Math.min(100,saved/g.target*100),complete:saved>=g.target};}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.0 (Beta candidate)
+- Savings goals with targets, optional Ethiopian deadlines, contribution and withdrawal history, automatic completion and archive/reopen.
+- Goals are earmarks only; no changes to account balances or financial totals. Stored in settings; backup version 3 and database schema unchanged.
+
 ## 1.5.1 (Beta candidate)
 - Convert legacy groups to parent categories, display category trees and informational parent spending rollups. No database change.
 

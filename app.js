@@ -1,5 +1,5 @@
-import { STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents, findDuplicate, budgetSummary, allocations, validateSplit, categoryPath, categoryMatches, categoryRollup, groupConversion } from './lib.js';
-const APP_VERSION = '1.5.1';
+import { STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents, findDuplicate, budgetSummary, allocations, validateSplit, categoryPath, categoryMatches, categoryRollup, groupConversion, validateGoal, goalProgress } from './lib.js';
+const APP_VERSION = '1.6.0';
 const IS_BETA = document.documentElement.dataset.channel === 'beta';
 const MONTHS = ['መስከረም','ጥቅምት','ኅዳር','ታኅሣሥ','ጥር','የካቲት','መጋቢት','ሚያዝያ','ግንቦት','ሰኔ','ሐምሌ','ነሐሴ','ጳጉሜ'];
 const MONTHS_EN = ['Meskerem','Tikimt','Hidar','Tahsas','Tir','Yekatit','Megabit','Miazia','Ginbot','Sene','Hamle','Nehase','Pagumen'];
@@ -253,6 +253,7 @@ function dashboard(){
       <div class="card kpi net"><div class="kpi-label">⚖️ Net</div><div class="kpi-value ${t.net>=0?'good':'bad'}">${money(t.net)}</div></div>
     </div>
     ${budgetCard()}
+    ${goalsCard()}
     <section class="card insight-card" style="margin-top:12px">
       <div class="section-title"><div><h2>💡 Financial insights</h2><div class="row-sub">Based on the selected month</div></div><button class="chip" data-page="compare">Explore trends</button></div>
       <div class="insight-grid">
@@ -425,13 +426,20 @@ function plan(){
     ${Object.entries(groups).map(([g,rows])=>`<section class="card" style="margin-top:12px"><div class="section-title"><h2>${esc(g)}</h2><strong>${money(rows.reduce((t,r)=>t+r.spent,0))}</strong></div>${rows.map(r=>meter(categoryLabel(r.categoryId),r.spent,r.limit)).join('')}</section>`).join('')}
     <section class="card" style="margin-top:12px"><div class="section-title"><h2>Set limits</h2><button class="btn small secondary" data-copy-budget>Copy previous month</button></div><form id="budgetForm"><div class="form-grid"><div class="field full"><label>Overall limit (optional)</label><input id="budgetTotal" type="number" inputmode="decimal" min="0" step="0.01" value="${saved?.total||''}"></div>${cats.map(c=>`<div class="field"><label>${categoryLabel(c.id)}</label><input data-limit="${c.id}" type="number" inputmode="decimal" min="0" step="0.01" value="${saved?.limits?.[c.id]||''}"></div>`).join('')}</div><div class="form-actions"><button class="btn">Save budget</button></div></form></section>`);
 }
-function pageHTML(){ return ({dashboard,transactions,loans,compare,accounts,settings,plan}[state.page]||dashboard)(); }
+function goalRecords(){return state.data.settings.filter(g=>g.id.startsWith('goal_'));}
+function goalsCard(){const active=goalRecords().filter(g=>!g.archived);return `<section class="card" style="margin-top:12px"><div class="section-title"><h2> Savings goals</h2><button class="chip" data-page="goals">Manage</button></div>${active.length?active.map(g=>{const p=goalProgress(g);return meter(esc(g.name),p.saved,g.target);}).join(''):'<div class="empty">No active savings goals.</div>'}</section>`;}
+function goals(){return layout(`<div class="page-head"><div><h1>Savings goals</h1><p>Earmarked savings only. Use Transfers to move actual money.</p></div><button class="btn" data-new-goal>Add goal</button></div>${goalRecords().map(g=>{const p=goalProgress(g);return `<section class="card" style="margin-top:12px"><div class="section-title"><h2>${esc(g.name)}</h2><span>${g.archived?'Archived':p.complete?'Complete':'Active'}</span></div>${meter('Saved',p.saved,g.target)}<p>Remaining: ${money(p.remaining)}${g.deadline?' · Deadline: '+dateText(g.deadline):''}</p><div class="chips"><button class="chip" data-edit-goal="${esc(g.id)}">Edit</button><button class="chip" data-archive-goal="${esc(g.id)}">${g.archived?'Reopen':'Archive'}</button>${g.archived?'':`<button class="chip" data-move-goal="${esc(g.id)}">Contribution / withdrawal</button>`}</div><details><summary>History (${g.movements.length})</summary>${g.movements.slice().reverse().map(m=>`<div class="statline"><span>${dateText(m.date)}</span><strong>${money(m.amount)}</strong></div>`).join('')}</details></section>`;}).join('')}`);}
+function pageHTML(){ return ({dashboard,transactions,loans,compare,accounts,settings,plan,goals}[state.page]||dashboard)(); }
 
 function dateFields(prefix,d=currentEthiopianDate()){
   return `<div class="field"><label>Year (E.C.)</label><input id="${prefix}Year" type="number" inputmode="numeric" value="${d.year}" min="1900" max="2300"></div><div class="field"><label>Month</label><select id="${prefix}Month">${MONTHS.map((m,i)=>`<option value="${i+1}" ${d.month===i+1?'selected':''}>${m} (${MONTHS_EN[i]})</option>`).join('')}</select></div><div class="field"><label>Day</label><input id="${prefix}Day" type="number" inputmode="numeric" value="${d.day}" min="1" max="30"></div>`;
 }
 function modalHTML(){
   const m=state.modal; if(!m) return '';
+  if(m.type==='goal'||m.type==='goalMove'){
+    const g=goalRecords().find(x=>x.id===m.goalId);
+    return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${m.type==='goalMove'?'Record savings':g?'Edit goal':'New goal'}</h2><button class="icon-btn" data-action="closeModal">Close</button></div>${m.type==='goalMove'?`<form id="goalMoveForm"><div class="field"><label>Action</label><select id="goalDirection"><option value="1">Contribution</option><option value="-1">Withdrawal</option></select></div><div class="field"><label>Amount (ETB)</label><input id="goalAmount" type="number" min="0.01" step="0.01" required></div><div class="form-grid">${dateFields('goalMove',currentEthiopianDate())}</div><button class="btn">Save</button></form>`:`<form id="goalForm"><div class="field"><label>Name</label><input id="goalName" required maxlength="100" value="${esc(g?.name||'')}"></div><div class="field"><label>Target (ETB)</label><input id="goalTarget" type="number" min="0.01" step="0.01" required value="${g?.target||''}"></div><label><input type="checkbox" id="goalDeadline" ${g?.deadline?'checked':''}> Set deadline (E.C.)</label><div class="form-grid">${dateFields('goalDue',g?.deadline||currentEthiopianDate())}</div><button class="btn">Save goal</button></form>`}</div></div>`;
+  }
   if(m.type==='breakdown'){
     const type=m.breakdownType==='income'?'income':'expense';
     const totals=monthTotals(state.reportYear,state.reportMonth);
@@ -549,6 +557,11 @@ function refreshTxList(){ const c=document.querySelector('#txListContainer'); if
 
 async function render(){ await load(); $app.innerHTML=pageHTML(); bind(); if(state.modal?.type==='tx') syncCategorySelect(); if(state.modal?.type==='template') syncTemplateCategorySelect(); }
 function bind(){
+  document.querySelector('[data-new-goal]')?.addEventListener('click',()=>{state.modal={type:'goal'};render();});
+  document.querySelectorAll('[data-edit-goal],[data-move-goal]').forEach(b=>b.onclick=()=>{state.modal={type:b.dataset.moveGoal?'goalMove':'goal',goalId:b.dataset.moveGoal||b.dataset.editGoal};render();});
+  document.querySelectorAll('[data-archive-goal]').forEach(b=>b.onclick=async()=>{const g=goalRecords().find(x=>x.id===b.dataset.archiveGoal);await db.put('settings',{...g,archived:!g.archived});toast('Goal updated');});
+  document.querySelector('#goalForm')?.addEventListener('submit',async e=>{e.preventDefault();try{const old=goalRecords().find(x=>x.id===state.modal.goalId);const g={...old,id:old?.id||id('goal'),name:document.querySelector('#goalName').value.trim(),target:Number(document.querySelector('#goalTarget').value),deadline:document.querySelector('#goalDeadline').checked?readDate('goalDue'):null,archived:old?.archived||false,movements:old?.movements||[]};validateGoal(g);await db.put('settings',g);state.modal=null;toast('Goal saved');}catch(err){tell(err.message);}});
+  document.querySelector('#goalMoveForm')?.addEventListener('submit',async e=>{e.preventDefault();try{const old=goalRecords().find(x=>x.id===state.modal.goalId);if(!old||old.archived)throw new Error('Goal unavailable.');const g={...old,movements:[...old.movements,{amount:Number(document.querySelector('#goalAmount').value)*Number(document.querySelector('#goalDirection').value),date:readDate('goalMove')}]};validateGoal(g);await db.put('settings',g);state.modal=null;toast('Savings recorded');}catch(err){tell(err.message);}});
   const parentSelect=document.querySelector('#catParent'),catType=document.querySelector('#catType');
   if(parentSelect&&catType){const sync=()=>{for(const opt of parentSelect.options){opt.disabled=!!opt.value&&opt.dataset.categoryType!==catType.value;opt.hidden=opt.disabled;}if(parentSelect.selectedOptions[0]?.disabled)parentSelect.value='';};catType.addEventListener('change',sync);sync();}
   document.querySelectorAll('[data-convert-group]').forEach(b=>b.onclick=async()=>{

@@ -95,3 +95,13 @@ test('group conversion preserves ids and rolls up direct and descendant amounts 
  assert.equal(converted.length,3);assert.equal(converted[1].parentId,'u');assert.equal(converted[2].parentId,'u');
  assert.equal(categoryRollup('u',converted,{e:150,w:100,u:20}),270);
 });
+
+import { validateGoal, goalProgress } from '../lib.js';
+test('goal contributions, withdrawals, completion and validation',()=>{
+ const g={id:'goal_a',name:'Emergency',target:100,deadline:date(13,5),archived:false,movements:[{amount:120,date:date(1,1)},{amount:-20,date:date(1,2)}]};
+ assert.deepEqual(goalProgress(g),{saved:100,remaining:0,percent:100,complete:true});
+ assert.throws(()=>validateGoal({...g,movements:[{amount:-1,date:date(1,1)}]}));
+ assert.throws(()=>validateGoal({...g,deadline:date(13,6,2018)}));
+ assert.throws(()=>validateGoal({...g,target:0}));
+ const p=backup();p.backupVersion=3;p.data.settings.push(g);assert.deepEqual(validateBackup(p),[]);g.target=-1;assert.ok(validateBackup(p).length);
+});

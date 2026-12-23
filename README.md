@@ -4,6 +4,12 @@ BirrTrack is a lightweight, dependency-free personal finance Progressive Web App
 
 **Live app:** https://robel43.github.io/finance-tracker/
 
+## Beta 1.6.0: Savings goals
+
+Open Home > Savings goals > Manage. Create a target, optionally set an Ethiopian calendar deadline, and record contributions or withdrawals. A goal completes automatically when its target is reached. Archive or reopen goals without deleting history. Goals are manual earmarks, not bank balances: they never create transactions, and do not prevent spending or enforce available cash. Use Accounts transfers separately for actual money movement. Goals are included in JSON backups (version 3); older backups restore without goals. Restoring a backup replaces current data. Older app versions do not validate goal records.
+
+Beta also includes reconciliation, recovery snapshots, duplicate warnings, undo, monthly budgets, category hierarchy, group conversion, tags and split transactions. See CHANGELOG.md for release history. Production may be on an earlier version.
+
 ## Core features
 
 - Ethiopian calendar date entry with all 13 months
