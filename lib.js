@@ -28,7 +28,7 @@ export const toCents=n=>Math.round(n*100)/100;
 // Returns a list of problems. An empty list means the backup is safe to restore.
 export function validateBackup(p){
   const errors=[], bad=m=>errors.push(m);
-  if(![1,2,3,4,5].includes(p?.backupVersion) || p.calendar!=='ethiopian' || !p.data || typeof p.data!=='object') return ['Not a BirrTrack backup.'];
+  if(![1,2,3,4,5,6].includes(p?.backupVersion) || p.calendar!=='ethiopian' || !p.data || typeof p.data!=='object') return ['Not a BirrTrack backup.'];
   const d=p.data, ids={};
   Object.keys(d).forEach(k=>{ if(!STORES.includes(k)) bad(`Unsupported section "${k}".`); });
   for(const s of STORES){
@@ -56,7 +56,7 @@ export function validateBackup(p){
     for(const r of l.repayments||[]){ const rw=`${w} repayment`; if(!r){ bad(`${rw}: empty.`); continue; } amount(r,rw); date(r,rw); ref('accounts',r.accountId,rw); }
   }
   for(const a of d.adjustments||[]){ const w=`Adjustment ${a.id}`; date(a,w); ref('accounts',a.accountId,w); if(![a.amount,a.actual,a.calculated].every(Number.isFinite)) bad(`${w}: invalid amount.`); }
-  for(const g of d.settings||[]) if(g.id.startsWith('goal_')){try{validateGoal(g);for(const m of g.movements)if(m.accountId){ref('accounts',m.accountId,`Goal ${g.id}`);if(p.backupVersion<4)bad('Linked savings require backup version 4.');}}catch(e){bad(`Goal ${g.id}: ${e.message}`);}}
+  for(const g of d.settings||[]) if(g.id.startsWith('goal_')){try{validateGoal(g);for(const m of g.movements)if(m.accountId){ref('accounts',m.accountId,`Goal ${g.id}`);if(p.backupVersion<4)bad('Linked savings require backup version 4.');if(m.mode){if(p.backupVersion<6)bad('Savings modes require backup version 6.');if(m.mode==='transfer')ref('accounts',m.savingsAccountId,`Goal ${g.id}`);}}}catch(e){bad(`Goal ${g.id}: ${e.message}`);}}
   for(const r of d.settings||[])if(r.id.startsWith('rec_')){try{validateRecurring(r,d.accounts||[],d.categories||[]);if(p.backupVersion<5)bad('Recurring schedules require backup version 5.');}catch(e){bad(`Schedule ${r.id}: ${e.message}`);}}
   return errors;
 }
@@ -112,16 +112,17 @@ export function validateGoal(g){
   if(typeof g.archived!=='boolean'||!Array.isArray(g.movements))throw new Error('Invalid goal history.');
   const validDate=d=>d&&[d.year,d.month,d.day].every(Number.isInteger)&&d.year>=1900&&d.year<=2300&&d.month>=1&&d.month<=13&&d.day>=1&&d.day<=daysInEthMonth(d.year,d.month);
   if(g.deadline!==null&&!validDate(g.deadline))throw new Error('Invalid Ethiopian deadline.');
-  let cents=0,linked=0;
-  for(const m of g.movements){if(!m||!goalCents(m.amount)||!m.amount||!validDate(m.date))throw new Error('Invalid contribution.');if(m.accountId!==undefined){if(typeof m.accountId!=='string'||!m.accountId)throw new Error('Invalid savings account.');linked+=Math.round(m.amount*100);if(linked<0)throw new Error('Withdrawal exceeds funded savings.');}cents+=Math.round(m.amount*100);if(!Number.isSafeInteger(cents)||cents<0)throw new Error('Withdrawal exceeds earmarked savings.');}
+  let cents=0,linked=0;const buckets=new Map();
+  for(const m of g.movements){if(!m||!goalCents(m.amount)||!m.amount||!validDate(m.date))throw new Error('Invalid contribution.');if(m.mode!==undefined&&!m.accountId)throw new Error('Savings mode requires account.');if(m.accountId!==undefined){if(typeof m.accountId!=='string'||!m.accountId)throw new Error('Invalid savings account.');if(m.mode!==undefined&&!['reserve','transfer','envelope'].includes(m.mode))throw new Error('Invalid savings mode.');if(m.mode==='transfer'&&(!m.savingsAccountId||m.savingsAccountId===m.accountId))throw new Error('Select a different savings account.');const key=m.mode==='reserve'?'reserve:'+m.accountId:m.mode==='transfer'?'transfer:'+m.savingsAccountId:'envelope';const balance=(buckets.get(key)||0)+Math.round(m.amount*100);if(balance<0)throw new Error('Withdrawal exceeds savings in this location.');buckets.set(key,balance);linked+=Math.round(m.amount*100);if(linked<0)throw new Error('Withdrawal exceeds funded savings.');}cents+=Math.round(m.amount*100);if(!Number.isSafeInteger(cents)||cents<0)throw new Error('Withdrawal exceeds earmarked savings.');}
   return cents/100;
 }
 export function goalProgress(g){const saved=validateGoal(g);return {saved,remaining:Math.max(0,toCents(g.target-saved)),percent:Math.min(100,saved/g.target*100),complete:saved>=g.target};}
 
 export const SAVINGS_CATEGORY='__goal_savings__';
-export function savingsEntries(settings){return settings.filter(g=>g.id.startsWith('goal_')).flatMap(g=>g.movements.flatMap((m,i)=>m.accountId?[{...m,id:g.id+'_'+i,type:'expense',categoryId:SAVINGS_CATEGORY,note:g.name,goalId:g.id}]:[]));}
-export function savingsAccountDelta(settings,accountId,cutoff=Infinity){return toCents(-savingsEntries(settings).filter(m=>m.accountId===accountId&&dateKey(m.date)<=cutoff).reduce((n,m)=>n+m.amount,0))||0;}
-export function fundedSavings(g){return toCents(g.movements.filter(m=>m.accountId).reduce((n,m)=>n+m.amount,0))||0;}
+export function savingsEntries(settings){return settings.filter(g=>g.id.startsWith('goal_')).flatMap(g=>g.movements.flatMap((m,i)=>m.accountId?[{...m,id:g.id+'_'+i,type:'savings',categoryId:SAVINGS_CATEGORY,note:g.name,goalId:g.id}]:[]));}
+export function savingsAccountDelta(settings,accountId,cutoff=Infinity){return toCents(savingsEntries(settings).filter(m=>dateKey(m.date)<=cutoff&&m.mode!=='reserve').reduce((n,m)=>n+(m.accountId===accountId?-m.amount:0)+(m.mode==='transfer'&&m.savingsAccountId===accountId?m.amount:0),0))||0;}
+export function fundedSavings(g){return toCents(g.movements.filter(m=>m.accountId&&(!m.mode||m.mode==='envelope')).reduce((n,m)=>n+m.amount,0))||0;}
+export function reservedSavings(settings,accountId){return toCents(savingsEntries(settings).filter(m=>m.mode==='reserve'||m.mode==='transfer').reduce((n,m)=>n+((m.mode==='reserve'?m.accountId:m.savingsAccountId)===accountId||accountId===undefined?m.amount:0),0))||0;}
 
 // Recurring plans are not financial records until explicitly posted.
 export function recurringDate(s,n){
@@ -151,5 +152,5 @@ export function mergeBackupData(current,incoming){
   const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
   const result={};
   for(const s of STORES){const rows=new Map((current[s]||[]).map(r=>[r.id,r]));for(const r of incoming[s]||[]){if(rows.has(r.id)&&JSON.stringify(canonical(rows.get(r.id)))!==JSON.stringify(canonical(r)))throw Error(`Conflict in ${s}: ${r.id}`);rows.set(r.id,r);}result[s]=[...rows.values()];}
-  const errors=validateBackup({backupVersion:5,calendar:'ethiopian',data:result});if(errors.length)throw Error(errors.join('\n'));return result;
+  const errors=validateBackup({backupVersion:6,calendar:'ethiopian',data:result});if(errors.length)throw Error(errors.join('\n'));return result;
 }

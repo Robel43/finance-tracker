@@ -1,10 +1,16 @@
+# Changelog
+
+## 2.0.0-preview.3
+- Separate savings from income, expenses and expense budgets; add reserve and account-transfer modes. Preserve historical envelope balances. Backup v6.
+- Browser regression and remaining UI motion/font work pending.
+
 ## 1.8.0-preview.2
 
 - Simplified Home, five-item navigation, dedicated More pages and Compare-first Insights.
 - Shared responsive form controls, larger dropdowns and touch targets, floating Add action.
 - No financial calculation or database migration changes.
 
-# Changelog
+
 
 ## 1.8.0-preview.1 (Beta only)
 - Annual insights and conservative backup merge. Remaining 2.0 scope pending independent implementation and testing.
