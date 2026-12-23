@@ -128,3 +128,10 @@ test('recurring occurrence resolution and backup validation',()=>{
  assert.equal(nextRecurring(s,[]).n,0);assert.equal(nextRecurring(s,[{id:recurringId(s,0)}]).n,2);
  assert.deepEqual(validateBackup(b),[]);b.backupVersion=4;assert.ok(validateBackup(b).length);b.backupVersion=5;s.amount=-1;assert.ok(validateBackup(b).length);
 });
+
+test('conservative merge deduplicates and rejects conflicts', async()=>{
+  const {mergeBackupData}=await import('../lib.js');
+  const a={accounts:[{id:'a',name:'Cash'}]};
+  assert.equal(mergeBackupData(a,a).accounts.length,1);
+  assert.throws(()=>mergeBackupData(a,{accounts:[{id:'a',name:'Bank'}]}),/Conflict/);
+});

@@ -145,3 +145,11 @@ export function nextRecurring(s,transactions){
   for(let n=0;n<25000;n++)if(!skipped.has(n)&&!ids.has(recurringId(s,n)))return {n,date:recurringDate(s,n)};
   return null;
 }
+
+// Merge is deliberately conservative: identical IDs are deduplicated; conflicts abort.
+export function mergeBackupData(current,incoming){
+  const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+  const result={};
+  for(const s of STORES){const rows=new Map((current[s]||[]).map(r=>[r.id,r]));for(const r of incoming[s]||[]){if(rows.has(r.id)&&JSON.stringify(canonical(rows.get(r.id)))!==JSON.stringify(canonical(r)))throw Error(`Conflict in ${s}: ${r.id}`);rows.set(r.id,r);}result[s]=[...rows.values()];}
+  const errors=validateBackup({backupVersion:5,calendar:'ethiopian',data:result});if(errors.length)throw Error(errors.join('\n'));return result;
+}

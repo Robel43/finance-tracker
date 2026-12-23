@@ -259,3 +259,6 @@ BirrTrack intentionally keeps the stack small:
 - GitHub Pages
 
 No framework or runtime dependency is required.
+
+### Consolidation preview (1.8.0-preview.1)
+Insights shows annual cash flow, recorded assets and selected-month budget performance. Recorded assets are not net worth. Settings offers conservative JSON backup merging: identical IDs are deduplicated and conflicting IDs abort. Independently created duplicates with different IDs require manual review. This preview is not the completed 2.0 release; see the Codex implementation and test plan.

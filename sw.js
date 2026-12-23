@@ -1,4 +1,4 @@
-const CACHE = 'birrtrack-1.7.0';
+const CACHE = 'birrtrack-1.8.0-preview.1';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './lib.js', './manifest.webmanifest',
   './icons/birrtrack-192-v2.png', './icons/birrtrack-512-v2.png'

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.0-preview.1 (Beta only)
+- Annual insights and conservative backup merge. Remaining 2.0 scope pending independent implementation and testing.
+
 ## 1.7.0 (Beta candidate)
 - Recurring income and expenses, Ethiopian scheduling, in-app due reminders, manual confirmation, pause/resume and skip/reopen. Backup v5; no database schema change.
 
