@@ -38,7 +38,7 @@ test('valid v1 backup is accepted and not modified', () => {
 });
 test('invalid backups are rejected', () => {
   const cases = [
-    p => p.backupVersion = 4, p => p.data.extra = [], p => p.data.accounts = [],
+    p => p.backupVersion = 5, p => p.data.extra = [], p => p.data.accounts = [],
     p => p.data.transactions[0].amount = 'x', p => p.data.transactions[0].accountId = 'gone',
     p => p.data.transactions.push(p.data.transactions[0]), p => p.data.transfers[0].date = date(13, 7),
     p => p.data.loans[0].repayments = [null]
@@ -104,4 +104,12 @@ test('goal contributions, withdrawals, completion and validation',()=>{
  assert.throws(()=>validateGoal({...g,deadline:date(13,6,2018)}));
  assert.throws(()=>validateGoal({...g,target:0}));
  const p=backup();p.backupVersion=3;p.data.settings.push(g);assert.deepEqual(validateBackup(p),[]);g.target=-1;assert.ok(validateBackup(p).length);
+});
+
+import { savingsEntries, savingsAccountDelta, fundedSavings } from '../lib.js';
+test('linked savings account effects, expense reversals and legacy safety',()=>{
+ const g={id:'goal_a',name:'Repayment',target:360000,deadline:null,archived:false,movements:[{amount:10000,date:date(1,1),accountId:'acc_a'},{amount:-3000,date:date(1,2),accountId:'acc_b'},{amount:500,date:date(1,3)}]};
+ assert.equal(fundedSavings(g),7000);assert.equal(savingsAccountDelta([g],'acc_a'),-10000);assert.equal(savingsAccountDelta([g],'acc_b'),3000);assert.equal(savingsEntries([g]).reduce((n,m)=>n+m.amount,0),7000);assert.ok(savingsEntries([g]).every(m=>m.type==='expense'));assert.equal(savingsAccountDelta([g],'acc_b',dateKey(date(1,1))),0);
+ const p=backup();p.backupVersion=4;p.data.settings.push(g);assert.deepEqual(validateBackup(p),[]);p.backupVersion=3;assert.ok(validateBackup(p).length);p.backupVersion=4;g.movements[0].accountId='missing';assert.ok(validateBackup(p).length);
+ assert.throws(()=>validateGoal({...g,movements:[{amount:100,date:date(1,1)},{amount:-50,date:date(1,2),accountId:'acc_a'}]}));
 });

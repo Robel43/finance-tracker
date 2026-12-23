@@ -1,5 +1,5 @@
-import { STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents, findDuplicate, budgetSummary, allocations, validateSplit, categoryPath, categoryMatches, categoryRollup, groupConversion, validateGoal, goalProgress } from './lib.js';
-const APP_VERSION = '1.6.0';
+import { STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents, findDuplicate, budgetSummary, allocations, validateSplit, categoryPath, categoryMatches, categoryRollup, groupConversion, validateGoal, goalProgress, SAVINGS_CATEGORY, savingsEntries, savingsAccountDelta, fundedSavings } from './lib.js';
+const APP_VERSION = '1.6.1';
 const IS_BETA = document.documentElement.dataset.channel === 'beta';
 const MONTHS = ['መስከረም','ጥቅምት','ኅዳር','ታኅሣሥ','ጥር','የካቲት','መጋቢት','ሚያዝያ','ግንቦት','ሰኔ','ሐምሌ','ነሐሴ','ጳጉሜ'];
 const MONTHS_EN = ['Meskerem','Tikimt','Hidar','Tahsas','Tir','Yekatit','Megabit','Miazia','Ginbot','Sene','Hamle','Nehase','Pagumen'];
@@ -125,7 +125,7 @@ function catEmoji(c){ if(!c) return '🏷️'; return c.emoji || DEFAULT_CAT_EMO
 function accEmoji(a){ if(!a) return '💳'; return a.emoji || ACC_EMOJI[a.type] || '💳'; }
 function categoryObj(cid){ return state.data.categories.find(c=>c.id===cid); }
 function accountObj(aid){ return state.data.accounts.find(a=>a.id===aid); }
-function categoryLabel(cid){ const c=categoryObj(cid); return `${catEmoji(c)} ${esc(categoryPath(cid,state.data.categories))}`; }
+function categoryLabel(cid){ if(cid===SAVINGS_CATEGORY)return "Savings"; const c=categoryObj(cid); return `${catEmoji(c)} ${esc(categoryPath(cid,state.data.categories))}`; }
 function accountLabel(aid){ const a=accountObj(aid); return `${accEmoji(a)} ${esc(a?a.name:'Unknown')}`; }
 
 async function seed(){
@@ -150,10 +150,10 @@ async function load(){
   state.data.snapshots=await listSnapshots().catch(()=>[]);
 }
 function accountName(idv){ return state.data.accounts.find(a=>a.id===idv)?.name || 'Unknown'; }
-function categoryName(idv){ return categoryPath(idv,state.data.categories); }
+function categoryName(idv){ if(idv===SAVINGS_CATEGORY)return "Savings"; return categoryPath(idv,state.data.categories); }
 
 function monthTotals(year,month){
-  const tx=state.data.transactions.filter(t=>t.date.year===year && reportMonthOf(t.date)===month);
+  const tx=[...state.data.transactions,...savingsEntries(state.data.settings)].filter(t=>t.date.year===year && reportMonthOf(t.date)===month);
   const income=tx.filter(t=>t.type==='income').reduce((s,t)=>s+Number(t.amount),0);
   const expense=tx.filter(t=>t.type==='expense').reduce((s,t)=>s+Number(t.amount),0);
   return {income,expense,net:income-expense,tx};
@@ -174,14 +174,14 @@ function pctChange(oldValue,newValue){
 function totalAccountBalance(){ return state.data.accounts.reduce((s,a)=>s+accountBalance(a.id),0); }
 function accountBalanceAt(accountId,year,month){
   const a=state.data.accounts.find(x=>x.id===accountId); let bal=Number(a?.openingBalance||0);
-  const cutoff=year*10000+month*100+99;
+  const cutoff=year*10000+(month===12?13:month)*100+99;
   state.data.transactions.forEach(t=>{ if(t.accountId===accountId && dateKey(t.date)<=cutoff) bal += t.type==='income'?Number(t.amount):-Number(t.amount); });
   state.data.loans.forEach(l=>{
     if(l.accountId===accountId && dateKey(l.date)<=cutoff) bal-=Number(l.amount);
     (l.repayments||[]).forEach(r=>{if(r.accountId===accountId && dateKey(r.date)<=cutoff) bal+=Number(r.amount);});
   });
   state.data.transfers.forEach(t=>{if(dateKey(t.date)<=cutoff){if(t.fromAccountId===accountId) bal-=Number(t.amount);if(t.toAccountId===accountId) bal+=Number(t.amount);}});
-  return bal+adjustmentTotal(state.data.adjustments,accountId,cutoff);
+  return bal+adjustmentTotal(state.data.adjustments,accountId,cutoff)+savingsAccountDelta(state.data.settings,accountId,cutoff);
 }
 function accountActivity(accountId){
   const out=[];
@@ -195,6 +195,7 @@ function accountActivity(accountId){
     if(t.toAccountId===accountId) out.push({id:t.id,date:t.date,label:`Transfer from ${accountName(t.fromAccountId)}`,amount:Number(t.amount),kind:'transfer'});
   });
   state.data.adjustments.forEach(x=>{if(x.accountId===accountId)out.push({id:x.id,date:x.date,label:`Balance adjustment${x.note?` · ${x.note}`:''}`,amount:Number(x.amount),kind:'adjustment'});});
+  savingsEntries(state.data.settings).filter(m=>m.accountId===accountId).forEach(m=>out.push({...m,label:`Savings · ${m.note}`,amount:-m.amount,kind:"savings"}));
   return out.sort(newestFirst);
 }
 function financialInsights(year,month){
@@ -233,7 +234,7 @@ function monthSwitcher(){ return `<div class="month-switcher"><button class="ico
 function dashboard(){
   const t=currentMonthData();
   const insights=financialInsights(state.reportYear,state.reportMonth);
-  const recent=[...t.tx].sort(newestFirst).slice(0,6);
+  const recent=t.tx.filter(t=>!t.goalId).sort(newestFirst).slice(0,6);
   const cat=categoryExpenseTotals(state.reportYear,state.reportMonth);
   const cats=Object.entries(cat).sort((a,b)=>b[1]-a[1]);
   const totalBalance=totalAccountBalance();
@@ -244,7 +245,7 @@ function dashboard(){
   const change=insights.expenseChange;
   return layout(`<div class="page-head"><div><h1>Dashboard</h1><p>🇪🇹 Your money at a glance · local data only</p></div>${monthSwitcher()}</div>
     <section class="card balance-hero">
-      <div><div class="eyebrow">Total available balance</div><div class="balance-hero-value">${money(totalBalance)}</div><div class="row-sub">Across ${state.data.accounts.length} accounts · ${money(outstanding)} currently loaned out</div></div>
+      <div><div class="eyebrow">Total available balance</div><div class="balance-hero-value">${money(totalBalance)}</div><div class="row-sub">Across ${state.data.accounts.length} accounts · ${money(goalRecords().reduce((n,g)=>n+fundedSavings(g),0))} funded savings · ${money(outstanding)} currently loaned out</div></div>
       <button class="btn secondary small" data-page="accounts">View accounts</button>
     </section>
     <div class="grid kpis dashboard-kpis">
@@ -271,7 +272,7 @@ function dashboard(){
       </div><span>${MONTHS_EN[x.month-1].slice(0,3)}</span></div>`).join('')}</div>
     </section>
     ${state.data.templates.length?`<section class="card" style="margin-top:12px"><div class="section-title"><h2>⚡ Quick log</h2><button class="btn small" data-action="addTx">＋ New entry</button></div><div class="chips">${state.data.templates.map(tp=>`<button class="chip quick-chip" data-log-template="${tp.id}">${categoryLabel(tp.categoryId)} ${esc(tp.label)}</button>`).join('')}</div></section>`:''}
-    <div class="grid dashboard-grid" style="margin-top:12px"><section class="card"><div class="section-title"><h2>Recent transactions</h2><button class="btn small" data-action="addTx">＋ Add</button></div>${recent.length?`<div class="list">${recent.map(tx=>`<div class="row"><div><div class="row-title">${allocations(tx).map(s=>categoryLabel(s.categoryId)+(tx.splits?.length?` (${money(s.amount)})`:``)).join(" · ")}</div><div class="row-sub">${(tx.tags||[]).length?esc(tx.tags.join(", "))+" · ":""}${dateText(tx.date)} · ${accountLabel(tx.accountId)}${tx.note?` · ${esc(tx.note)}`:''}</div></div><div class="amount ${tx.type==='income'?'income-text':'expense-text'}">${tx.type==='income'?'+':'-'}${money(tx.amount)}</div></div>`).join('')}</div>`:'<div class="empty">No transactions this month. 🌱</div>'}</section>
+    <div class="grid dashboard-grid" style="margin-top:12px"><section class="card"><div class="section-title"><h2>Recent transactions</h2><button class="btn small" data-action="addTx">＋ Add</button></div>${recent.length?`<div class="list">${recent.map(tx=>`<div class="row"><div><div class="row-title">${allocations(tx).map(s=>categoryLabel(s.categoryId)+(tx.splits?.length?` (${money(s.amount)})`:``)).join(" · ")}</div><div class="row-sub">${(tx.tags||[]).length?esc(tx.tags.join(", "))+" · ":""}${dateText(tx.date)} · ${accountLabel(tx.accountId)}${tx.note?` · ${esc(tx.note)}`:''}</div></div><div class="amount ${tx.type==='income'?'income-text':'expense-text'}">${tx.type==='income'||tx.amount<0?'+':'-'}${money(Math.abs(tx.amount))}</div></div>`).join('')}</div>`:'<div class="empty">No transactions this month. 🌱</div>'}</section>
     <section class="card"><div class="section-title"><h2>Expense categories</h2></div>${cats.length?`<div class="list">${cats.slice(0,6).map(([cid,val])=>`<div class="row"><div class="row-title">${categoryLabel(cid)}</div><div class="amount">${money(val)}</div></div>`).join('')}</div>`:'<div class="empty">Nothing to show yet.</div>'}</section></div>`);
 }
 function txFilterMatches(tx){
@@ -288,9 +289,9 @@ function txFilterMatches(tx){
   return true;
 }
 function txListHTML(){
-  const list=[...state.data.transactions].filter(txFilterMatches).sort(SORTS[state.txFilter.sort][1]);
+  const list=[...state.data.transactions,...savingsEntries(state.data.settings)].filter(txFilterMatches).sort(SORTS[state.txFilter.sort][1]);
   if(!list.length) return '<div class="empty">No transactions match. Try clearing a filter.</div>';
-  return `<div class="list">${list.map(tx=>`<div class="row"><div><div class="row-title">${allocations(tx).map(s=>categoryLabel(s.categoryId)+(tx.splits?.length?` (${money(s.amount)})`:``)).join(" · ")}</div><div class="row-sub">${(tx.tags||[]).length?esc(tx.tags.join(", "))+" · ":""}${dateText(tx.date)} · ${accountLabel(tx.accountId)}${tx.note?` · ${esc(tx.note)}`:''}</div></div><div class="row-end"><div class="amount ${tx.type==='income'?'good':'bad'}">${tx.type==='income'?'+':'-'}${money(tx.amount)}</div><div class="row-actions"><button class="chip" data-duplicate-tx="${tx.id}" title="Duplicate">⧉</button><button class="chip" data-edit-tx="${tx.id}" title="Edit">✎</button><button class="chip" data-delete-tx="${tx.id}" title="Delete">✕</button></div></div></div>`).join('')}</div>`;
+  return `<div class="list">${list.map(tx=>`<div class="row"><div><div class="row-title">${allocations(tx).map(s=>categoryLabel(s.categoryId)+(tx.splits?.length?` (${money(s.amount)})`:``)).join(" · ")}</div><div class="row-sub">${(tx.tags||[]).length?esc(tx.tags.join(", "))+" · ":""}${dateText(tx.date)} · ${accountLabel(tx.accountId)}${tx.note?` · ${esc(tx.note)}`:''}</div></div><div class="row-end"><div class="amount ${tx.type==='income'?'good':'bad'}">${tx.type==='income'||tx.amount<0?'+':'-'}${money(Math.abs(tx.amount))}</div><div class="row-actions">${tx.goalId?`<button class="chip" data-page="goals">Savings history</button>`:`<button class="chip" data-duplicate-tx="${tx.id}" title="Duplicate">⧉</button><button class="chip" data-edit-tx="${tx.id}" title="Edit">✎</button><button class="chip" data-delete-tx="${tx.id}" title="Delete">✕</button>`}</div></div></div>`).join('')}</div>`;
 }
 function transactions(){
   const f=state.txFilter;
@@ -305,7 +306,7 @@ function transactions(){
         <select id="txSort" aria-label="Sort">${Object.entries(SORTS).map(([k,[label]])=>`<option value="${k}" ${f.sort===k?'selected':''}>${label}</option>`).join('')}</select>
         <select id="txFilterType"><option value="all" ${f.type==='all'?'selected':''}>All types</option><option value="expense" ${f.type==='expense'?'selected':''}>💸 Expense</option><option value="income" ${f.type==='income'?'selected':''}>💰 Income</option></select>
         <select id="txFilterAccount"><option value="all">All accounts</option>${state.data.accounts.map(a=>`<option value="${a.id}" ${f.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select>
-        <select id="txFilterCategory"><option value="all">All categories</option>${state.data.categories.map(c=>`<option value="${c.id}" ${f.categoryId===c.id?'selected':''}>${catEmoji(c)} ${esc(categoryPath(c.id,state.data.categories))}</option>`).join('')}</select>
+        <select id="txFilterCategory"><option value="all">All categories</option><option value="${SAVINGS_CATEGORY}" ${f.categoryId===SAVINGS_CATEGORY?'selected':''}>Savings</option>${state.data.categories.map(c=>`<option value="${c.id}" ${f.categoryId===c.id?'selected':''}>${catEmoji(c)} ${esc(categoryPath(c.id,state.data.categories))}</option>`).join('')}</select>
       </div>
       <div id="txListContainer">${txListHTML()}</div>
     </section>`);
@@ -356,7 +357,7 @@ function accountBalance(accountId){
   const a=state.data.accounts.find(x=>x.id===accountId); let bal=Number(a?.openingBalance||0);
   state.data.transactions.forEach(t=>{ if(t.accountId===accountId) bal += t.type==='income'?Number(t.amount):-Number(t.amount); });
   state.data.loans.forEach(l=>{ if(l.accountId===accountId) bal-=Number(l.amount); (l.repayments||[]).forEach(r=>{if(r.accountId===accountId) bal+=Number(r.amount);}); });
-  state.data.transfers.forEach(t=>{if(t.fromAccountId===accountId) bal-=Number(t.amount);if(t.toAccountId===accountId) bal+=Number(t.amount);}); return bal+adjustmentTotal(state.data.adjustments,accountId);
+  state.data.transfers.forEach(t=>{if(t.fromAccountId===accountId) bal-=Number(t.amount);if(t.toAccountId===accountId) bal+=Number(t.amount);}); return bal+adjustmentTotal(state.data.adjustments,accountId)+savingsAccountDelta(state.data.settings,accountId);
 }
 function accountUsage(accountId){
   return {
@@ -365,7 +366,7 @@ function accountUsage(accountId){
     repayments:state.data.loans.reduce((n,l)=>n+(l.repayments||[]).filter(r=>r.accountId===accountId).length,0),
     transfers:state.data.transfers.filter(t=>t.fromAccountId===accountId||t.toAccountId===accountId).length,
     templates:state.data.templates.filter(t=>t.accountId===accountId).length,
-    adjustments:state.data.adjustments.filter(a=>a.accountId===accountId).length
+    adjustments:state.data.adjustments.filter(a=>a.accountId===accountId).length, savings:savingsEntries(state.data.settings).filter(m=>m.accountId===accountId).length
   };
 }
 function accountUsageTotal(u){ return Object.values(u).reduce((s,n)=>s+n,0); }
@@ -407,7 +408,7 @@ function budgetNow(){ return budgetSummary(findBudget(state.reportYear,state.rep
 function meter(label,spent,limit){
   if(!limit) return `<div class="budget-row"><div class="statline"><span>${label}</span><strong>${money(spent)}</strong></div><small class="muted">No limit set</small></div>`;
   const pct=spent/limit*100, left=toCents(limit-spent);
-  return `<div class="budget-row"><div class="statline"><span>${label}</span><strong>${money(spent)} / ${money(limit)}</strong></div><div class="progress ${left<0?'over':''}"><div style="width:${Math.min(100,pct)}%"></div></div><small class="${left<0?'bad':'muted'}">${Math.round(pct)}% used · ${left<0?`over by ${money(-left)}`:`${money(left)} remaining`}</small></div>`;
+  return `<div class="budget-row"><div class="statline"><span>${label}</span><strong>${money(spent)} / ${money(limit)}</strong></div><div class="progress ${left<0?'over':''}"><div style="width:${Math.max(0,Math.min(100,pct))}%"></div></div><small class="${left<0?'bad':'muted'}">${Math.round(pct)}% used · ${left<0?`over by ${money(-left)}`:`${money(left)} remaining`}</small></div>`;
 }
 function budgetCard(){
   const b=budgetNow();
@@ -419,7 +420,7 @@ function plan(){
   const spent=categoryExpenseTotals(state.reportYear,state.reportMonth);
   const groups=Object.create(null);
   b.rows.forEach(r=>{const g=categoryObj(r.categoryId)?.group||'Ungrouped';(groups[g]||=[]).push(r);});
-  const cats=state.data.categories.filter(c=>c.type==='expense');
+  const cats=[...state.data.categories.filter(c=>c.type==='expense'),{id:SAVINGS_CATEGORY}];
   return layout(`<div class="page-head"><div><h1>Budget</h1><p>Limits for each Ethiopian month.</p></div>${monthSwitcher()}</div>
     <section class="card">${b.total?meter('All expenses',b.spent,b.total):'<div class="empty">Set limits below.</div>'}</section>
     ${parents.length?`<section class="card" style="margin-top:12px"><h2>Parent category spending</h2><p class="muted">Includes descendants; informational only, not added to totals or direct category limits.</p>${parents.map(c=>`<div class="statline"><span>${categoryLabel(c.id)}</span><strong>${money(categoryRollup(c.id,state.data.categories,spent))}</strong></div>`).join('')}</section>`:''}
@@ -428,7 +429,7 @@ function plan(){
 }
 function goalRecords(){return state.data.settings.filter(g=>g.id.startsWith('goal_'));}
 function goalsCard(){const active=goalRecords().filter(g=>!g.archived);return `<section class="card" style="margin-top:12px"><div class="section-title"><h2> Savings goals</h2><button class="chip" data-page="goals">Manage</button></div>${active.length?active.map(g=>{const p=goalProgress(g);return meter(esc(g.name),p.saved,g.target);}).join(''):'<div class="empty">No active savings goals.</div>'}</section>`;}
-function goals(){return layout(`<div class="page-head"><div><h1>Savings goals</h1><p>Earmarked savings only. Use Transfers to move actual money.</p></div><button class="btn" data-new-goal>Add goal</button></div>${goalRecords().map(g=>{const p=goalProgress(g);return `<section class="card" style="margin-top:12px"><div class="section-title"><h2>${esc(g.name)}</h2><span>${g.archived?'Archived':p.complete?'Complete':'Active'}</span></div>${meter('Saved',p.saved,g.target)}<p>Remaining: ${money(p.remaining)}${g.deadline?' · Deadline: '+dateText(g.deadline):''}</p><div class="chips"><button class="chip" data-edit-goal="${esc(g.id)}">Edit</button><button class="chip" data-archive-goal="${esc(g.id)}">${g.archived?'Reopen':'Archive'}</button>${g.archived?'':`<button class="chip" data-move-goal="${esc(g.id)}">Contribution / withdrawal</button>`}</div><details><summary>History (${g.movements.length})</summary>${g.movements.slice().reverse().map(m=>`<div class="statline"><span>${dateText(m.date)}</span><strong>${money(m.amount)}</strong></div>`).join('')}</details></section>`;}).join('')}`);}
+function goals(){return layout(`<div class="page-head"><div><h1>Savings goals</h1><p>Contributions deduct from an account; withdrawals return money and reverse savings expenses.</p></div><button class="btn" data-new-goal>Add goal</button></div>${goalRecords().map(g=>{const p=goalProgress(g);return `<section class="card" style="margin-top:12px"><div class="section-title"><h2>${esc(g.name)}</h2><span>${g.archived?'Archived':p.complete?'Complete':'Active'}</span></div>${meter('Saved',p.saved,g.target)}<p>Remaining: ${money(p.remaining)}${g.deadline?' · Deadline: '+dateText(g.deadline):''}</p><div class="chips"><button class="chip" data-edit-goal="${esc(g.id)}">Edit</button><button class="chip" data-archive-goal="${esc(g.id)}">${g.archived?'Reopen':'Archive'}</button>${g.archived?'':`<button class="chip" data-move-goal="${esc(g.id)}">Contribution / withdrawal</button>`}</div><details><summary>History (${g.movements.length})</summary>${g.movements.slice().reverse().map(m=>`<div class="statline"><span>${dateText(m.date)} · ${m.accountId?esc(accountName(m.accountId)):"Legacy: not funded"}</span><strong>${money(m.amount)}</strong><button class="chip" data-edit-movement="${g.id}" data-movement-index="${g.movements.indexOf(m)}">${m.accountId?"Edit":"Assign account"}</button><button class="chip" data-delete-movement="${g.id}" data-movement-index="${g.movements.indexOf(m)}">Delete</button></div>`).join('')}</details></section>`;}).join('')}`);}
 function pageHTML(){ return ({dashboard,transactions,loans,compare,accounts,settings,plan,goals}[state.page]||dashboard)(); }
 
 function dateFields(prefix,d=currentEthiopianDate()){
@@ -437,8 +438,8 @@ function dateFields(prefix,d=currentEthiopianDate()){
 function modalHTML(){
   const m=state.modal; if(!m) return '';
   if(m.type==='goal'||m.type==='goalMove'){
-    const g=goalRecords().find(x=>x.id===m.goalId);
-    return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${m.type==='goalMove'?'Record savings':g?'Edit goal':'New goal'}</h2><button class="icon-btn" data-action="closeModal">Close</button></div>${m.type==='goalMove'?`<form id="goalMoveForm"><div class="field"><label>Action</label><select id="goalDirection"><option value="1">Contribution</option><option value="-1">Withdrawal</option></select></div><div class="field"><label>Amount (ETB)</label><input id="goalAmount" type="number" min="0.01" step="0.01" required></div><div class="form-grid">${dateFields('goalMove',currentEthiopianDate())}</div><button class="btn">Save</button></form>`:`<form id="goalForm"><div class="field"><label>Name</label><input id="goalName" required maxlength="100" value="${esc(g?.name||'')}"></div><div class="field"><label>Target (ETB)</label><input id="goalTarget" type="number" min="0.01" step="0.01" required value="${g?.target||''}"></div><label><input type="checkbox" id="goalDeadline" ${g?.deadline?'checked':''}> Set deadline (E.C.)</label><div class="form-grid">${dateFields('goalDue',g?.deadline||currentEthiopianDate())}</div><button class="btn">Save goal</button></form>`}</div></div>`;
+    const g=goalRecords().find(x=>x.id===m.goalId);const move=g?.movements[m.moveIndex];
+    return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${m.type==='goalMove'?'Record savings':g?'Edit goal':'New goal'}</h2><button class="icon-btn" data-action="closeModal">Close</button></div>${m.type==='goalMove'?`<form id="goalMoveForm"><div class="field"><label>Action</label><select id="goalDirection"><option value="1" ${move?.amount>0?"selected":""}>Contribution</option><option value="-1" ${move?.amount<0?"selected":""}>Withdrawal</option></select></div><div class="field"><label>Amount (ETB)</label><input id="goalAmount" value="${move?Math.abs(move.amount):''}" type="number" min="0.01" step="0.01" required></div><div class="field"><label>Account (deduct from / return to)</label><select id="goalAccount" required><option value="">Select account</option>${state.data.accounts.map(a=>`<option value="${a.id}" ${move?.accountId===a.id?"selected":""}>${esc(a.name)} · ${money(accountBalance(a.id))}</option>`).join('')}</select></div><div class="form-grid">${dateFields('goalMove',move?.date||currentEthiopianDate())}</div><button class="btn">Save</button></form>`:`<form id="goalForm"><div class="field"><label>Name</label><input id="goalName" required maxlength="100" value="${esc(g?.name||'')}"></div><div class="field"><label>Target (ETB)</label><input id="goalTarget" type="number" min="0.01" step="0.01" required value="${g?.target||''}"></div><label class="goal-deadline"><input type="checkbox" id="goalDeadline" ${g?.deadline?'checked':''}> Set deadline (E.C.)</label><div id="goalDueFields" class="form-grid" ${g?.deadline?'':'hidden'}>${dateFields('goalDue',g?.deadline||currentEthiopianDate())}</div><button class="btn">Save goal</button></form>`}</div></div>`;
   }
   if(m.type==='breakdown'){
     const type=m.breakdownType==='income'?'income':'expense';
@@ -470,7 +471,7 @@ function modalHTML(){
             <div class="breakdown-summary-main">
               <div class="breakdown-category-name">${categoryLabel(cid)}</div>
               <div class="breakdown-meta">${data.count} ${data.count===1?'entry':'entries'} · ${share.toFixed(1)}% of total</div>
-              <div class="breakdown-bar"><i class="${type}" style="width:${share}%"></i></div>
+              <div class="breakdown-bar"><i class="${type}" style="width:${Math.max(0,Math.min(100,share))}%"></i></div>
             </div>
             <strong class="breakdown-category-total ${accentClass}">${money(data.total)}</strong>
           </div>`;}).join('')}</div>`:'<div class="empty">No category data for this month.</div>'}
@@ -478,7 +479,7 @@ function modalHTML(){
 
       <div class="breakdown-section">
         <div class="section-title"><h3>Individual entries</h3><button class="chip" data-open-breakdown-entries="${type}">View in Entries</button></div>
-        ${tx.length?`<details class="breakdown-details"><summary>Show ${tx.length} ${title.toLowerCase()} ${tx.length===1?'entry':'entries'}</summary><div class="list breakdown-entry-list">${tx.map(item=>`<div class="row"><div><div class="row-title">${categoryLabel(item.categoryId)}</div><div class="row-sub">${dateText(item.date)} · ${accountLabel(item.accountId)}${item.note?` · ${esc(item.note)}`:''}</div></div><div class="amount ${accentClass}">${type==='income'?'+':'-'}${money(item.amount)}</div></div>`).join('')}</div></details>`:`<div class="empty">No ${title.toLowerCase()} entries this month.</div>`}
+        ${tx.length?`<details class="breakdown-details"><summary>Show ${tx.length} ${title.toLowerCase()} ${tx.length===1?'entry':'entries'}</summary><div class="list breakdown-entry-list">${tx.map(item=>`<div class="row"><div><div class="row-title">${categoryLabel(item.categoryId)}</div><div class="row-sub">${dateText(item.date)} · ${accountLabel(item.accountId)}${item.note?` · ${esc(item.note)}`:''}</div></div><div class="amount ${accentClass}">${type==='income'||item.amount<0?'+':'-'}${money(Math.abs(item.amount))}</div></div>`).join('')}</div></details>`:`<div class="empty">No ${title.toLowerCase()} entries this month.</div>`}
       </div>
     </div></div>`;
   }
@@ -541,10 +542,10 @@ function download(name,text,type='application/json'){ const blob=new Blob([text]
 async function exportBackup(){
   const d=currentEthiopianDate(); const data={}; for(const s of STORES) data[s]=await db.all(s);
   if(!data.adjustments.length) delete data.adjustments;
-  const payload={backupVersion:3,calendar:'ethiopian',createdAt:new Date().toISOString(),ethiopianCreatedDate:d,data}; download(`birrtrack-backup-${d.year}-${String(d.month).padStart(2,'0')}-${String(d.day).padStart(2,'0')}.json`,JSON.stringify(payload,null,2));
+  const payload={backupVersion:4,calendar:'ethiopian',createdAt:new Date().toISOString(),ethiopianCreatedDate:d,data}; download(`birrtrack-backup-${d.year}-${String(d.month).padStart(2,'0')}-${String(d.day).padStart(2,'0')}.json`,JSON.stringify(payload,null,2));
 }
 function exportCSV(){
-  const rows=[['Date (E.C.)','Type','Category','Account','Amount ETB','Note','Tags','Allocations'],...[...state.data.transactions].sort(SORTS.oldest[1]).map(t=>[`${t.date.year}-${String(t.date.month).padStart(2,'0')}-${String(t.date.day).padStart(2,'0')}`,t.type,categoryName(t.categoryId),accountName(t.accountId),t.amount,t.note||'',(t.tags||[]).join(', '),allocations(t).map(s=>categoryName(s.categoryId)+': '+s.amount).join('; ')])];
+  const rows=[['Date (E.C.)','Type','Category','Account','Amount ETB','Note','Tags','Allocations'],...[...state.data.transactions,...savingsEntries(state.data.settings)].sort(SORTS.oldest[1]).map(t=>[`${t.date.year}-${String(t.date.month).padStart(2,'0')}-${String(t.date.day).padStart(2,'0')}`,t.type,categoryName(t.categoryId),accountName(t.accountId),t.amount,t.note||'',(t.tags||[]).join(', '),allocations(t).map(s=>categoryName(s.categoryId)+': '+s.amount).join('; ')])];
   const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n'); download('birrtrack-transactions.csv',csv,'text/csv;charset=utf-8');
 }
 
@@ -561,7 +562,11 @@ function bind(){
   document.querySelectorAll('[data-edit-goal],[data-move-goal]').forEach(b=>b.onclick=()=>{state.modal={type:b.dataset.moveGoal?'goalMove':'goal',goalId:b.dataset.moveGoal||b.dataset.editGoal};render();});
   document.querySelectorAll('[data-archive-goal]').forEach(b=>b.onclick=async()=>{const g=goalRecords().find(x=>x.id===b.dataset.archiveGoal);await db.put('settings',{...g,archived:!g.archived});toast('Goal updated');});
   document.querySelector('#goalForm')?.addEventListener('submit',async e=>{e.preventDefault();try{const old=goalRecords().find(x=>x.id===state.modal.goalId);const g={...old,id:old?.id||id('goal'),name:document.querySelector('#goalName').value.trim(),target:Number(document.querySelector('#goalTarget').value),deadline:document.querySelector('#goalDeadline').checked?readDate('goalDue'):null,archived:old?.archived||false,movements:old?.movements||[]};validateGoal(g);await db.put('settings',g);state.modal=null;toast('Goal saved');}catch(err){tell(err.message);}});
-  document.querySelector('#goalMoveForm')?.addEventListener('submit',async e=>{e.preventDefault();try{const old=goalRecords().find(x=>x.id===state.modal.goalId);if(!old||old.archived)throw new Error('Goal unavailable.');const g={...old,movements:[...old.movements,{amount:Number(document.querySelector('#goalAmount').value)*Number(document.querySelector('#goalDirection').value),date:readDate('goalMove')}]};validateGoal(g);await db.put('settings',g);state.modal=null;toast('Savings recorded');}catch(err){tell(err.message);}});
+  document.querySelector('#goalDeadline')?.addEventListener('change',e=>{document.querySelector('#goalDueFields').hidden=!e.target.checked;});
+  document.querySelectorAll('[data-edit-movement]').forEach(b=>b.onclick=()=>{state.modal={type:'goalMove',goalId:b.dataset.editMovement,moveIndex:Number(b.dataset.movementIndex)};render();});
+  async function saveGoalMovement(old,movements){const g={...old,movements};validateGoal(g);for(const a of state.data.accounts){const delta=savingsAccountDelta([g],a.id)-savingsAccountDelta([old],a.id);if(delta<0&&toCents(accountBalance(a.id)+delta)<0)throw new Error('Insufficient balance in '+a.name);}await db.put('settings',g);}
+  document.querySelectorAll('[data-delete-movement]').forEach(b=>b.onclick=async()=>{try{const old=goalRecords().find(g=>g.id===b.dataset.deleteMovement);if(!await ask('Delete this savings movement and reverse its financial effect?'))return;await saveGoalMovement(old,old.movements.filter((_,i)=>i!==Number(b.dataset.movementIndex)));toast('Movement deleted');}catch(e){tell(e.message);}});
+  document.querySelector('#goalMoveForm')?.addEventListener('submit',async e=>{e.preventDefault();try{const old=goalRecords().find(x=>x.id===state.modal.goalId);if(!old||old.archived)throw new Error('Goal unavailable.');const accountId=document.querySelector('#goalAccount').value;if(!accountObj(accountId))throw new Error('Select an account.');const movement={accountId,amount:Number(document.querySelector('#goalAmount').value)*Number(document.querySelector('#goalDirection').value),date:readDate('goalMove')};const movements=[...old.movements];if(state.modal.moveIndex===undefined)movements.push(movement);else movements[state.modal.moveIndex]=movement;await saveGoalMovement(old,movements);state.modal=null;toast('Savings recorded');}catch(err){tell(err.message);}});
   const parentSelect=document.querySelector('#catParent'),catType=document.querySelector('#catType');
   if(parentSelect&&catType){const sync=()=>{for(const opt of parentSelect.options){opt.disabled=!!opt.value&&opt.dataset.categoryType!==catType.value;opt.hidden=opt.disabled;}if(parentSelect.selectedOptions[0]?.disabled)parentSelect.value='';};catType.addEventListener('change',sync);sync();}
   document.querySelectorAll('[data-convert-group]').forEach(b=>b.onclick=async()=>{

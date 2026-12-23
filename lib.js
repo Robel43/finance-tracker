@@ -28,7 +28,7 @@ export const toCents=n=>Math.round(n*100)/100;
 // Returns a list of problems. An empty list means the backup is safe to restore.
 export function validateBackup(p){
   const errors=[], bad=m=>errors.push(m);
-  if(![1,2,3].includes(p?.backupVersion) || p.calendar!=='ethiopian' || !p.data || typeof p.data!=='object') return ['Not a BirrTrack backup.'];
+  if(![1,2,3,4].includes(p?.backupVersion) || p.calendar!=='ethiopian' || !p.data || typeof p.data!=='object') return ['Not a BirrTrack backup.'];
   const d=p.data, ids={};
   Object.keys(d).forEach(k=>{ if(!STORES.includes(k)) bad(`Unsupported section "${k}".`); });
   for(const s of STORES){
@@ -56,7 +56,7 @@ export function validateBackup(p){
     for(const r of l.repayments||[]){ const rw=`${w} repayment`; if(!r){ bad(`${rw}: empty.`); continue; } amount(r,rw); date(r,rw); ref('accounts',r.accountId,rw); }
   }
   for(const a of d.adjustments||[]){ const w=`Adjustment ${a.id}`; date(a,w); ref('accounts',a.accountId,w); if(![a.amount,a.actual,a.calculated].every(Number.isFinite)) bad(`${w}: invalid amount.`); }
-  for(const g of d.settings||[]) if(g.id.startsWith('goal_')){try{validateGoal(g);}catch(e){bad(`Goal ${g.id}: ${e.message}`);}}
+  for(const g of d.settings||[]) if(g.id.startsWith('goal_')){try{validateGoal(g);for(const m of g.movements)if(m.accountId){ref('accounts',m.accountId,`Goal ${g.id}`);if(p.backupVersion<4)bad('Linked savings require backup version 4.');}}catch(e){bad(`Goal ${g.id}: ${e.message}`);}}
   return errors;
 }
 
@@ -76,7 +76,7 @@ export const allocations=t=>t.splits?.length?t.splits:[{categoryId:t.categoryId,
 export function validateSplit(t,categories){
   if(t.splits===undefined)return;
   if(!Array.isArray(t.splits)||t.splits.length<2)throw Error('Use at least two split allocations.');
-  const seen=new Set(); let cents=0;
+  const seen=new Set(); let cents=0,linked=0;
   for(const s of t.splits){
     if(!s||seen.has(s.categoryId)||!categories.some(c=>c.id===s.categoryId&&c.type===t.type)||!Number.isFinite(s.amount)||s.amount<=0||Math.abs(s.amount*100-Math.round(s.amount*100))>1e-6)throw Error('Use distinct matching categories and positive amounts with at most two decimals.');
     seen.add(s.categoryId); cents+=Math.round(s.amount*100);
@@ -111,8 +111,13 @@ export function validateGoal(g){
   if(typeof g.archived!=='boolean'||!Array.isArray(g.movements))throw new Error('Invalid goal history.');
   const validDate=d=>d&&[d.year,d.month,d.day].every(Number.isInteger)&&d.year>=1900&&d.year<=2300&&d.month>=1&&d.month<=13&&d.day>=1&&d.day<=daysInEthMonth(d.year,d.month);
   if(g.deadline!==null&&!validDate(g.deadline))throw new Error('Invalid Ethiopian deadline.');
-  let cents=0;
-  for(const m of g.movements){if(!m||!goalCents(m.amount)||!m.amount||!validDate(m.date))throw new Error('Invalid contribution.');cents+=Math.round(m.amount*100);if(!Number.isSafeInteger(cents)||cents<0)throw new Error('Withdrawal exceeds earmarked savings.');}
+  let cents=0,linked=0;
+  for(const m of g.movements){if(!m||!goalCents(m.amount)||!m.amount||!validDate(m.date))throw new Error('Invalid contribution.');if(m.accountId!==undefined){if(typeof m.accountId!=='string'||!m.accountId)throw new Error('Invalid savings account.');linked+=Math.round(m.amount*100);if(linked<0)throw new Error('Withdrawal exceeds funded savings.');}cents+=Math.round(m.amount*100);if(!Number.isSafeInteger(cents)||cents<0)throw new Error('Withdrawal exceeds earmarked savings.');}
   return cents/100;
 }
 export function goalProgress(g){const saved=validateGoal(g);return {saved,remaining:Math.max(0,toCents(g.target-saved)),percent:Math.min(100,saved/g.target*100),complete:saved>=g.target};}
+
+export const SAVINGS_CATEGORY='__goal_savings__';
+export function savingsEntries(settings){return settings.filter(g=>g.id.startsWith('goal_')).flatMap(g=>g.movements.flatMap((m,i)=>m.accountId?[{...m,id:g.id+'_'+i,type:'expense',categoryId:SAVINGS_CATEGORY,note:g.name,goalId:g.id}]:[]));}
+export function savingsAccountDelta(settings,accountId,cutoff=Infinity){return toCents(-savingsEntries(settings).filter(m=>m.accountId===accountId&&dateKey(m.date)<=cutoff).reduce((n,m)=>n+m.amount,0))||0;}
+export function fundedSavings(g){return toCents(g.movements.filter(m=>m.accountId).reduce((n,m)=>n+m.amount,0))||0;}
