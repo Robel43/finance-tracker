@@ -1,3 +1,9 @@
+## 1.8.0-preview.2
+
+- Simplified Home, five-item navigation, dedicated More pages and Compare-first Insights.
+- Shared responsive form controls, larger dropdowns and touch targets, floating Add action.
+- No financial calculation or database migration changes.
+
 # Changelog
 
 ## 1.8.0-preview.1 (Beta only)

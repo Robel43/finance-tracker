@@ -474,3 +474,57 @@ html[data-theme="dark"] .trend-tooltip { background:#172033; }
 .category-tree{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.category-tree .cat-chip{max-width:calc(100% - 60px);white-space:normal;overflow-wrap:anywhere}
 
 .goal-deadline{display:flex;align-items:center;gap:10px;margin:12px 0}.goal-deadline input[type=checkbox]{width:20px;height:20px;min-height:0;flex:none;margin:0;padding:0}#goalDueFields[hidden]{display:none!important}
+
+/* Consolidated UI: shared navigation, controls and responsive forms. */
+.app-shell { padding-bottom:calc(112px + env(safe-area-inset-bottom,0px)); }
+.topbar { min-height:60px; }
+.flag-accent { position:static; }
+.nav { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.nav button { min-height:62px; font-size:12px; }
+.floating-add { position:fixed; right:20px; bottom:calc(82px + env(safe-area-inset-bottom,0px)); z-index:31; width:52px; height:52px; border:0; border-radius:50%; background:#16794d; color:white; font-size:30px; box-shadow:var(--shadow); }
+main { max-width:960px; }
+main > .card + .card { margin-top:12px; }
+.card { min-width:0; border-radius:14px; }
+.card h2 { font-size:17px; }
+.home-actions { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:16px 0; }
+.back-link { margin-bottom:12px; }
+.insight-nav { display:flex; gap:8px; margin-bottom:16px; }
+.insight-nav .tab { flex:1; white-space:normal; }
+.more-group h2 { margin:0 0 8px; }
+.menu-row { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; text-align:left; background:transparent; color:var(--ink); border:0; border-bottom:1px solid var(--line); padding:14px 4px; min-height:64px; }
+.menu-row:last-child { border-bottom:0; }
+.menu-row small { display:block; color:var(--muted); margin-top:4px; font-size:13px; }
+.menu-row > span:last-child { font-size:26px; color:var(--muted); }
+.btn,.chip,.tab,.icon-btn,.chip-icon { min-height:44px; }
+.icon-btn,.chip-icon { min-width:44px; }
+input:not([type=checkbox]):not([type=radio]):not([hidden]),select,textarea { min-height:44px; font-size:16px; min-width:0; }
+select:not(.visually-hidden) { appearance:none; padding-right:38px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24'%3E%3Cpath d='m5 9 7 7 7-7' fill='none' stroke='%2369758a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 10px center; cursor:pointer; }
+html[data-theme=dark] select:not(.visually-hidden) { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24'%3E%3Cpath d='m5 9 7 7 7-7' fill='none' stroke='%23cbd5e1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 10px center; }
+summary { cursor:pointer; min-height:44px; padding:12px; border:1px solid var(--line); border-radius:10px; margin:8px 0; font-weight:650; }
+summary::marker { color:var(--muted); }
+button:focus-visible,summary:focus-visible { outline:3px solid var(--brand-2); outline-offset:2px; }
+.field,.form-grid > *, .row > *, .statline > * { min-width:0; }
+.form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.form-actions,.row-actions,.statline,.section-title { flex-wrap:wrap; }
+.row-title,.row-sub,.statline,.kpi-value { overflow-wrap:anywhere; }
+.modal { max-height:calc(100dvh - 24px); overscroll-behavior:contain; }
+.modal form > .btn:last-child { margin-top:14px; width:100%; }
+.modal .section-title h2 { margin:0; }
+.modal .field { margin-bottom:4px; }
+.category-tree .cat-chip { max-width:100%; }
+@media(max-width:700px){
+ main { padding:12px; }
+ .home-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .dashboard-grid,.form-grid { grid-template-columns:minmax(0,1fr); }
+ .tx-date-grid { grid-template-columns:minmax(0,1fr); }
+ .filter-bar { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .filter-bar #txSearch { grid-column:1/-1; }
+ .modal-wrap { padding:8px; }
+ .modal { padding:14px; }
+ .page-head { align-items:stretch; }
+ .page-head > .btn { align-self:flex-start; }
+ .row { grid-template-columns:minmax(0,1fr) auto; }
+ .row-end { flex-wrap:wrap; justify-content:flex-end; }
+ .account-card .row { grid-template-columns:auto minmax(0,1fr); }
+ .account-card .row > :last-child { grid-column:2; }
+}

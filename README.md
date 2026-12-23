@@ -262,3 +262,6 @@ No framework or runtime dependency is required.
 
 ### Consolidation preview (1.8.0-preview.1)
 Insights shows annual cash flow, recorded assets and selected-month budget performance. Recorded assets are not net worth. Settings offers conservative JSON backup merging: identical IDs are deduplicated and conflicting IDs abort. Independently created duplicates with different IDs require manual review. This preview is not the completed 2.0 release; see the Codex implementation and test plan.
+
+### UI consolidation preview
+Home contains balances, monthly totals, quick actions and recent entries/category summary. Insights opens Compare; Cash flow & assets is a separate view. More provides dedicated planning, category, template, backup and settings pages. The floating plus opens transaction entry. Templates can be logged using Use on the Templates page. Financial calculation and storage code is unchanged. Browser and device acceptance testing is required before release.
