@@ -1,6 +1,7 @@
 # Changelog
 
 ## 1.2.0 (Beta candidate)
+- 1.2.1: all pop-ups use the app’s own dialog.
 - Account reconciliation with history. Adjustments change balances only, never income, expense or reports.
 - Backups containing adjustments use version 2; version 1 files still restore.
 

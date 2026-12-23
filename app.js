@@ -1,5 +1,5 @@
 import { STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents } from './lib.js';
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const IS_BETA = document.documentElement.dataset.channel === 'beta';
 const MONTHS = ['መስከረም','ጥቅምት','ኅዳር','ታኅሣሥ','ጥር','የካቲት','መጋቢት','ሚያዝያ','ግንቦት','ሰኔ','ሐምሌ','ነሐሴ','ጳጉሜ'];
 const MONTHS_EN = ['Meskerem','Tikimt','Hidar','Tahsas','Tir','Yekatit','Megabit','Miazia','Ginbot','Sene','Hamle','Nehase','Pagumen'];
@@ -55,7 +55,7 @@ function openDB(){
     const req=indexedDB.open(DB_NAME,DB_VERSION);
     req.onupgradeneeded=()=>{ const db=req.result; STORES.forEach(s=>{ if(!db.objectStoreNames.contains(s)) db.createObjectStore(s,{keyPath:'id'}); }); };
     req.onsuccess=()=>{ req.result.onversionchange=()=>req.result.close(); resolve(req.result); }; req.onerror=()=>reject(req.error);
-    req.onblocked=()=>alert('Close other BirrTrack windows or tabs to finish updating.');
+    req.onblocked=()=>tell('Close other BirrTrack windows or tabs to finish updating.');
   });
 }
 async function storeOp(store, mode, fn){ const db=await openDB(); return new Promise((resolve,reject)=>{ const tx=db.transaction(store,mode); const os=tx.objectStore(store); const req=fn(os); req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error); }); }
@@ -71,6 +71,20 @@ async function restoreAll(data){
     catch(err){ tx.abort(); reject(err); }
   });
 }
+// In-app replacement for the browser's pop-ups. Lives outside #app so a redraw cannot remove it.
+function dialog(message,buttons){
+  return new Promise(resolve=>{
+    const d=document.createElement('dialog'); d.className='app-dialog';
+    const p=document.createElement('p'); p.textContent=message;
+    const row=document.createElement('div'); row.className='form-actions';
+    for(const [label,cls,value] of buttons){ const b=document.createElement('button'); b.type='button'; b.className=cls; b.textContent=label; b.onclick=()=>d.close(value); row.appendChild(b); }
+    d.append(p,row);
+    d.addEventListener('close',()=>{ d.remove(); resolve(d.returnValue==='yes'); });
+    document.body.appendChild(d); d.showModal();
+  });
+}
+const tell=message=>dialog(message,[['OK','btn','ok']]);
+const ask=(message,okLabel='Delete')=>dialog(message,[['Cancel','btn secondary','no'],[okLabel,'btn danger','yes']]);
 async function getPrefs(){
   const all=await db.all('settings');
   return all.find(s=>s.id==='prefs') || {id:'prefs', lastAccountId:null, lastCategoryId:{}};
@@ -455,7 +469,7 @@ function exportCSV(){
 }
 
 function bindTxRowActions(){
-  document.querySelectorAll('[data-delete-tx]').forEach(b=>b.onclick=async()=>{ if(confirm('Delete this transaction?')){ await db.del('transactions',b.dataset.deleteTx); await load(); refreshTxList(); toast('Transaction deleted'); } });
+  document.querySelectorAll('[data-delete-tx]').forEach(b=>b.onclick=async()=>{ if(await ask('Delete this transaction?')){ await db.del('transactions',b.dataset.deleteTx); await load(); refreshTxList(); toast('Transaction deleted'); } });
   document.querySelectorAll('[data-edit-tx]').forEach(b=>b.onclick=()=>{ const tx=state.data.transactions.find(t=>t.id===b.dataset.editTx); state.modal={type:'tx', editId:tx.id, values:{type:tx.type,amount:tx.amount,categoryId:tx.categoryId,accountId:tx.accountId,note:tx.note||'',date:tx.date}}; render(); });
   document.querySelectorAll('[data-duplicate-tx]').forEach(b=>b.onclick=()=>{ const tx=state.data.transactions.find(t=>t.id===b.dataset.duplicateTx); state.modal={type:'tx', values:{type:tx.type,amount:tx.amount,categoryId:tx.categoryId,accountId:tx.accountId,note:tx.note||'',date:currentEthiopianDate()}}; render(); });
 }
@@ -489,8 +503,8 @@ function bind(){
     if(a==='clearAmount'){ const inp=document.querySelector('#txAmount'); if(inp) inp.value=''; return; }
     if(a==='txToday'){ const d=currentEthiopianDate(); const y=document.querySelector('#txYear'),m=document.querySelector('#txMonth'),day=document.querySelector('#txDay'); if(y)y.value=d.year;if(m)m.value=d.month;if(day)day.value=d.day; return; }
     if(a==='pickEmoji'){ const target=document.querySelector(`#${b.dataset.target}`); if(target) target.value=b.dataset.emoji; return; }
-    if(a==='wipe'){ if(confirm('Delete all local BirrTrack data? This cannot be undone unless you have a backup.')){ for(const s of STORES) await db.clear(s); await seed(); toast('Local data deleted'); return; } }
-    if(a==='confirmImport'){ const p=state.modal.payload; try{ await restoreAll(p.data); }catch(err){ alert('Restore failed. Your existing data was not changed. '+(err?.message||'')); return; } state.modal=null; toast('Backup restored'); return; }
+    if(a==='wipe'){ if(await ask('Delete all local BirrTrack data? This cannot be undone unless you have a backup.','Delete all')){ for(const s of STORES) await db.clear(s); await seed(); toast('Local data deleted'); return; } }
+    if(a==='confirmImport'){ const p=state.modal.payload; try{ await restoreAll(p.data); }catch(err){ tell('Restore failed. Your existing data was not changed. '+(err?.message||'')); return; } state.modal=null; toast('Backup restored'); return; }
     render();
   });
   document.querySelector('#txType')?.addEventListener('change',syncCategorySelect);
@@ -516,7 +530,7 @@ function bind(){
     if(net){ net.textContent=money(t.net); net.classList.toggle('good',t.net>=0); net.classList.toggle('bad',t.net<0); }
     if(view) view.dataset.viewCompareMonth=String(month);
   });
-  document.querySelector('#importFile')?.addEventListener('change',async e=>{ try{const text=await e.target.files[0].text(); const p=JSON.parse(text); const problems=validateBackup(p); if(problems.length) throw new Error(`Backup not restored:\n${problems.slice(0,8).join('\n')}${problems.length>8?`\n…and ${problems.length-8} more`:''}`); state.modal={type:'importPreview',payload:p};render();}catch(err){alert(err.message);} });
+  document.querySelector('#importFile')?.addEventListener('change',async e=>{ try{const text=await e.target.files[0].text(); const p=JSON.parse(text); const problems=validateBackup(p); if(problems.length) throw new Error(`Backup not restored:\n${problems.slice(0,8).join('\n')}${problems.length>8?`\n…and ${problems.length-8} more`:''}`); state.modal={type:'importPreview',payload:p};render();}catch(err){tell(err.message);} });
   document.querySelectorAll('[data-tx-scope]').forEach(b=>b.onclick=()=>{ state.txFilter.scope=b.dataset.txScope; render(); });
   document.querySelector('#txSearch')?.addEventListener('input',e=>{ state.txFilter.q=e.target.value; refreshTxList(); });
   document.querySelector('#txSort')?.addEventListener('change',e=>{ state.txFilter.sort=e.target.value; refreshTxList(); });
@@ -525,25 +539,25 @@ function bind(){
   document.querySelector('#txFilterCategory')?.addEventListener('change',e=>{ state.txFilter.categoryId=e.target.value; refreshTxList(); });
   if(state.page==='transactions') bindTxRowActions();
   document.querySelectorAll('[data-edit-loan]').forEach(b=>b.onclick=()=>{state.modal={type:'loan',loanId:b.dataset.editLoan};render();});
-  document.querySelectorAll('[data-delete-loan]').forEach(b=>b.onclick=async()=>{if(confirm('Delete this loan and its repayment history?')){await db.del('loans',b.dataset.deleteLoan);toast('Loan deleted');}});
+  document.querySelectorAll('[data-delete-loan]').forEach(b=>b.onclick=async()=>{if(await ask('Delete this loan and its repayment history?')){await db.del('loans',b.dataset.deleteLoan);toast('Loan deleted');}});
   document.querySelectorAll('[data-repay-loan]').forEach(b=>b.onclick=()=>{state.modal={type:'repay',loanId:b.dataset.repayLoan};render();});
   document.querySelectorAll('[data-edit-repayment]').forEach(b=>b.onclick=()=>{state.modal={type:'repay',loanId:b.dataset.loanId,repaymentId:b.dataset.editRepayment};render();});
-  document.querySelectorAll('[data-delete-repayment]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this repayment?'))return;const l=state.data.loans.find(x=>x.id===b.dataset.loanId);l.repayments=(l.repayments||[]).filter(r=>r.id!==b.dataset.deleteRepayment);await db.put('loans',l);toast('Repayment deleted');});
+  document.querySelectorAll('[data-delete-repayment]').forEach(b=>b.onclick=async()=>{if(!await ask('Delete this repayment?'))return;const l=state.data.loans.find(x=>x.id===b.dataset.loanId);l.repayments=(l.repayments||[]).filter(r=>r.id!==b.dataset.deleteRepayment);await db.put('loans',l);toast('Repayment deleted');});
   document.querySelectorAll('[data-account-history]').forEach(b=>b.onclick=()=>{state.accountHistoryId=b.dataset.accountHistory;render();});
   document.querySelectorAll('[data-close-account-history]').forEach(b=>b.onclick=()=>{state.accountHistoryId=null;render();});
   document.querySelectorAll('[data-reconcile]').forEach(b=>b.onclick=()=>{state.modal={type:'reconcile',accountId:b.dataset.reconcile};render();});
   document.querySelector('#recActual')?.addEventListener('input',e=>{const d=toCents(Number(e.target.value)-Number(e.target.dataset.calculated));document.querySelector('#recDiff').textContent=e.target.value===''?'':d===0?'Balances match.':`Difference: ${d>0?'+':''}${money(d)}`;});
   document.querySelector('#reconcileForm')?.addEventListener('submit',async e=>{e.preventDefault();const input=document.querySelector('#recActual');const calculated=Number(input.dataset.calculated),actual=Number(input.value),accountId=state.modal.accountId;await db.put('adjustments',{id:id('adj'),accountId,date:currentEthiopianDate(),calculated,actual,amount:toCents(actual-calculated),note:document.querySelector('#recNote').value.trim()});state.modal=null;toast('Account reconciled');});
-  document.querySelectorAll('[data-delete-adjustment]').forEach(b=>b.onclick=async()=>{if(confirm('Delete this reconciliation? The account balance will change back.')){await db.del('adjustments',b.dataset.deleteAdjustment);toast('Reconciliation deleted');}});
+  document.querySelectorAll('[data-delete-adjustment]').forEach(b=>b.onclick=async()=>{if(await ask('Delete this reconciliation? The account balance will change back.')){await db.del('adjustments',b.dataset.deleteAdjustment);toast('Reconciliation deleted');}});
   document.querySelectorAll('[data-edit-account]').forEach(b=>b.onclick=()=>{state.modal={type:'account',accountId:b.dataset.editAccount};render();});
-  document.querySelectorAll('[data-delete-account]').forEach(b=>b.onclick=async()=>{const aid=b.dataset.deleteAccount;if(state.data.accounts.length<=1){alert('Keep at least one account so transactions and loans always have somewhere to be recorded.');return;}const u=accountUsage(aid);if(accountUsageTotal(u)>0){const used=Object.entries(u).filter(([,n])=>n).map(([k,n])=>`${n} ${k}`).join(', ');alert(`This account is still used by ${used}. Move or delete those records first, then delete the account.`);return;}const a=accountObj(aid);if(confirm(`Delete ${a?.name||'this account'}?`)){await db.del('accounts',aid);const prefs=await getPrefs();if(prefs.lastAccountId===aid){prefs.lastAccountId=null;await savePrefs(prefs);}toast('Account deleted');}});
+  document.querySelectorAll('[data-delete-account]').forEach(b=>b.onclick=async()=>{const aid=b.dataset.deleteAccount;if(state.data.accounts.length<=1){tell('Keep at least one account so transactions and loans always have somewhere to be recorded.');return;}const u=accountUsage(aid);if(accountUsageTotal(u)>0){const used=Object.entries(u).filter(([,n])=>n).map(([k,n])=>`${n} ${k}`).join(', ');tell(`This account is still used by ${used}. Move or delete those records first, then delete the account.`);return;}const a=accountObj(aid);if(await ask(`Delete ${a?.name||'this account'}?`)){await db.del('accounts',aid);const prefs=await getPrefs();if(prefs.lastAccountId===aid){prefs.lastAccountId=null;await savePrefs(prefs);}toast('Account deleted');}});
   document.querySelectorAll('[data-edit-transfer]').forEach(b=>b.onclick=()=>{state.modal={type:'transfer',transferId:b.dataset.editTransfer};render();});
-  document.querySelectorAll('[data-delete-transfer]').forEach(b=>b.onclick=async()=>{if(confirm('Delete this transfer?')){await db.del('transfers',b.dataset.deleteTransfer);toast('Transfer deleted');}});
+  document.querySelectorAll('[data-delete-transfer]').forEach(b=>b.onclick=async()=>{if(await ask('Delete this transfer?')){await db.del('transfers',b.dataset.deleteTransfer);toast('Transfer deleted');}});
   document.querySelectorAll('[data-log-template]').forEach(b=>b.onclick=()=>{ const t=state.data.templates.find(x=>x.id===b.dataset.logTemplate); state.modal={type:'tx', values:{type:t.type,amount:t.amount||'',categoryId:t.categoryId,accountId:t.accountId,note:t.note||'',date:currentEthiopianDate()}}; render(); });
   document.querySelectorAll('[data-edit-template]').forEach(b=>b.onclick=()=>{state.modal={type:'template',templateId:b.dataset.editTemplate};render();});
-  document.querySelectorAll('[data-delete-template]').forEach(b=>b.onclick=async()=>{ if(confirm('Delete this template?')){await db.del('templates',b.dataset.deleteTemplate);toast('Template deleted');} });
+  document.querySelectorAll('[data-delete-template]').forEach(b=>b.onclick=async()=>{ if(await ask('Delete this template?')){await db.del('templates',b.dataset.deleteTemplate);toast('Template deleted');} });
   document.querySelectorAll('[data-edit-category]').forEach(b=>b.onclick=()=>{state.modal={type:'category',categoryId:b.dataset.editCategory};render();});
-  document.querySelectorAll('[data-delete-category]').forEach(b=>b.onclick=async()=>{ const cid=b.dataset.deleteCategory; const inUse=state.data.transactions.some(t=>t.categoryId===cid)||state.data.templates.some(t=>t.categoryId===cid); if(inUse){ alert("This category is used by existing transactions or templates, so it can't be deleted. You can rename it instead."); return; } if(confirm('Delete this category?')){ await db.del('categories',cid); toast('Category deleted'); } });
+  document.querySelectorAll('[data-delete-category]').forEach(b=>b.onclick=async()=>{ const cid=b.dataset.deleteCategory; const inUse=state.data.transactions.some(t=>t.categoryId===cid)||state.data.templates.some(t=>t.categoryId===cid); if(inUse){ tell("This category is used by existing transactions or templates, so it can't be deleted. You can rename it instead."); return; } if(await ask('Delete this category?')){ await db.del('categories',cid); toast('Category deleted'); } });
 
   document.querySelector('#txForm')?.addEventListener('submit',async e=>{
     e.preventDefault();
@@ -555,12 +569,12 @@ function bind(){
       await db.put('transactions',{id:isEdit?state.modal.editId:id('tx'),type,amount:Number(document.querySelector('#txAmount').value),categoryId,accountId,date:readDate('tx'),note:document.querySelector('#txNote').value.trim()});
       const prefs=await getPrefs(); prefs.lastAccountId=accountId; prefs.lastCategoryId={...(prefs.lastCategoryId||{}),[type]:categoryId}; await savePrefs(prefs);
       state.modal=null; toast(isEdit?'Transaction updated':'Transaction saved');
-    }catch(err){alert(err.message);}
+    }catch(err){tell(err.message);}
   });
-  document.querySelector('#loanForm')?.addEventListener('submit',async e=>{e.preventDefault();try{const existing=state.modal.loanId?state.data.loans.find(x=>x.id===state.modal.loanId):null;const amount=Number(document.querySelector('#loanAmount').value);const paid=existing?loanPaid(existing):0;if(amount+0.000001<paid)throw new Error(`Loan amount cannot be below the ${money(paid)} already repaid.`);await db.put('loans',{id:existing?.id||id('loan'),person:document.querySelector('#loanPerson').value.trim(),amount,accountId:document.querySelector('#loanAccount').value,date:readDate('loan'),note:document.querySelector('#loanNote').value.trim(),repayments:existing?.repayments||[]});state.modal=null;toast(existing?'Loan updated':'Loan saved');}catch(err){alert(err.message);}});
-  document.querySelector('#repayForm')?.addEventListener('submit',async e=>{e.preventDefault();try{const l=state.data.loans.find(x=>x.id===state.modal.loanId);const existing=state.modal.repaymentId?(l.repayments||[]).find(x=>x.id===state.modal.repaymentId):null;const amount=Number(document.querySelector('#repayAmount').value);const maxAmount=loanOutstanding(l)+(existing?Number(existing.amount):0);if(amount>maxAmount+0.000001) throw new Error('Repayment is larger than the available principal.');const repayment={id:existing?.id||id('repay'),amount,accountId:document.querySelector('#repayAccount').value,date:readDate('repay'),note:document.querySelector('#repayNote').value.trim()};l.repayments=existing?(l.repayments||[]).map(r=>r.id===existing.id?repayment:r):[...(l.repayments||[]),repayment];await db.put('loans',l);state.modal=null;toast(existing?'Repayment updated':'Repayment saved');}catch(err){alert(err.message);}});
+  document.querySelector('#loanForm')?.addEventListener('submit',async e=>{e.preventDefault();try{const existing=state.modal.loanId?state.data.loans.find(x=>x.id===state.modal.loanId):null;const amount=Number(document.querySelector('#loanAmount').value);const paid=existing?loanPaid(existing):0;if(amount+0.000001<paid)throw new Error(`Loan amount cannot be below the ${money(paid)} already repaid.`);await db.put('loans',{id:existing?.id||id('loan'),person:document.querySelector('#loanPerson').value.trim(),amount,accountId:document.querySelector('#loanAccount').value,date:readDate('loan'),note:document.querySelector('#loanNote').value.trim(),repayments:existing?.repayments||[]});state.modal=null;toast(existing?'Loan updated':'Loan saved');}catch(err){tell(err.message);}});
+  document.querySelector('#repayForm')?.addEventListener('submit',async e=>{e.preventDefault();try{const l=state.data.loans.find(x=>x.id===state.modal.loanId);const existing=state.modal.repaymentId?(l.repayments||[]).find(x=>x.id===state.modal.repaymentId):null;const amount=Number(document.querySelector('#repayAmount').value);const maxAmount=loanOutstanding(l)+(existing?Number(existing.amount):0);if(amount>maxAmount+0.000001) throw new Error('Repayment is larger than the available principal.');const repayment={id:existing?.id||id('repay'),amount,accountId:document.querySelector('#repayAccount').value,date:readDate('repay'),note:document.querySelector('#repayNote').value.trim()};l.repayments=existing?(l.repayments||[]).map(r=>r.id===existing.id?repayment:r):[...(l.repayments||[]),repayment];await db.put('loans',l);state.modal=null;toast(existing?'Repayment updated':'Repayment saved');}catch(err){tell(err.message);}});
   document.querySelector('#accountForm')?.addEventListener('submit',async e=>{e.preventDefault();const existing=state.modal.accountId?state.data.accounts.find(x=>x.id===state.modal.accountId):null;const accType=document.querySelector('#accType').value;await db.put('accounts',{id:existing?.id||id('acc'),name:document.querySelector('#accName').value.trim(),type:accType,openingBalance:Number(document.querySelector('#accOpening').value)||0,emoji:document.querySelector('#accEmojiInput').value.trim()||ACC_EMOJI[accType]||'💳'});state.modal=null;toast('Account saved');});
-  document.querySelector('#transferForm')?.addEventListener('submit',async e=>{e.preventDefault();try{const existing=state.modal.transferId?state.data.transfers.find(x=>x.id===state.modal.transferId):null;const from=document.querySelector('#trFrom').value,to=document.querySelector('#trTo').value;if(from===to)throw new Error('Choose two different accounts.');await db.put('transfers',{id:existing?.id||id('tr'),fromAccountId:from,toAccountId:to,amount:Number(document.querySelector('#trAmount').value),date:readDate('tr'),note:document.querySelector('#trNote').value.trim()});state.modal=null;toast(existing?'Transfer updated':'Transfer saved');}catch(err){alert(err.message);}});
+  document.querySelector('#transferForm')?.addEventListener('submit',async e=>{e.preventDefault();try{const existing=state.modal.transferId?state.data.transfers.find(x=>x.id===state.modal.transferId):null;const from=document.querySelector('#trFrom').value,to=document.querySelector('#trTo').value;if(from===to)throw new Error('Choose two different accounts.');await db.put('transfers',{id:existing?.id||id('tr'),fromAccountId:from,toAccountId:to,amount:Number(document.querySelector('#trAmount').value),date:readDate('tr'),note:document.querySelector('#trNote').value.trim()});state.modal=null;toast(existing?'Transfer updated':'Transfer saved');}catch(err){tell(err.message);}});
   document.querySelector('#categoryForm')?.addEventListener('submit',async e=>{e.preventDefault();const existing=state.modal.categoryId?state.data.categories.find(x=>x.id===state.modal.categoryId):null;const name=document.querySelector('#catName').value.trim();if(!name)return;const type=document.querySelector('#catType').value;await db.put('categories',{id:existing?.id||id('cat'),name,type,emoji:document.querySelector('#catEmojiInput').value.trim()||(type==='income'?'💰':'💸')});state.modal=null;toast(existing?'Category updated':'Category added');});
   document.querySelector('#templateForm')?.addEventListener('submit',async e=>{e.preventDefault();const existing=state.modal.templateId?state.data.templates.find(x=>x.id===state.modal.templateId):null;const label=document.querySelector('#tplLabel').value.trim();if(!label)return;const amountVal=document.querySelector('#tplAmount').value;await db.put('templates',{id:existing?.id||id('tpl'),label,type:document.querySelector('#tplType').value,categoryId:document.querySelector('#tplCategory').value,accountId:document.querySelector('#tplAccount').value,amount:amountVal?Number(amountVal):null,note:document.querySelector('#tplNote').value.trim()});state.modal=null;toast(existing?'Template updated':'Template added');});
 }
@@ -570,7 +584,7 @@ function showUpdate(worker){
   const bar=document.createElement('div'); bar.className='update-bar'; bar.setAttribute('role','status');
   bar.innerHTML='<span>A new version is ready.</span><button class="btn small">Update now</button>';
   bar.querySelector('button').onclick=()=>{
-    if(state.modal){ alert('Save or close the open form first, then update.'); return; }
+    if(state.modal){ tell('Save or close the open form first, then update.'); return; }
     navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});
     worker.postMessage('SKIP_WAITING');
   };
