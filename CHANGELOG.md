@@ -48,3 +48,9 @@ Rollback: the database moves to version 3, so older app code cannot open it. Fix
 - Separate Beta build (`python3 build-beta.py`).
 
 Rollback: revert the release commit and raise the cache name in `sw.js` (never reuse an old one). The database version is unchanged.
+
+## 2.0.0-preview.1
+- Introduce Porcelain and Olive styling, compact controls and floating navigation.
+- Add default amount masking, Spending category selection, swipe month navigation, independent comparison year and day/week/month trend selection.
+- Refresh offline cache version; preserve existing database and financial library.
+- Pending: full browser regression, privacy audit, local font and continuous chart morphing.

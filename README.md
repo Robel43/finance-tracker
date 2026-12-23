@@ -265,3 +265,6 @@ Insights shows annual cash flow, recorded assets and selected-month budget perfo
 
 ### UI consolidation preview
 Home contains balances, monthly totals, quick actions and recent entries/category summary. Insights opens Compare; Cash flow & assets is a separate view. More provides dedicated planning, category, template, backup and settings pages. The floating plus opens transaction entry. Templates can be logged using Use on the Templates page. Financial calculation and storage code is unchanged. Browser and device acceptance testing is required before release.
+
+### v2.0 preview 1
+Porcelain and Olive themes, floating navigation, session-only amount masking, Spending view, period B year selection, and interactive trend controls. This is a beta candidate: see the Codex test plan before deployment. Font fallback remains in use until a licensed local Plus Jakarta Sans asset is supplied. No database migration.
