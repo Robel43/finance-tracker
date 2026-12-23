@@ -1,8 +1,10 @@
+import { STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup } from './lib.js';
+const APP_VERSION = '1.1.0';
+const IS_BETA = document.documentElement.dataset.channel === 'beta';
 const MONTHS = ['መስከረም','ጥቅምት','ኅዳር','ታኅሣሥ','ጥር','የካቲት','መጋቢት','ሚያዝያ','ግንቦት','ሰኔ','ሐምሌ','ነሐሴ','ጳጉሜ'];
 const MONTHS_EN = ['Meskerem','Tikimt','Hidar','Tahsas','Tir','Yekatit','Megabit','Miazia','Ginbot','Sene','Hamle','Nehase','Pagumen'];
 const DB_NAME = 'birrtrack-db';
 const DB_VERSION = 2;
-const STORES = ['transactions','loans','transfers','accounts','categories','settings','templates'];
 
 const DEFAULT_CAT_EMOJI = {
   'Transportation':'🚌','Lunch':'🍽️','Personal':'🧴','Utilities':'💡','Home':'🏠','Other Expense':'🧾',
@@ -26,14 +28,12 @@ function applyTheme(theme,persist=true){
 function toggleTheme(){ applyTheme(currentTheme()==='dark'?'light':'dark'); }
 
 const $app = document.querySelector('#app');
-const state = { page:'dashboard', reportYear:null, reportMonth:null, modal:null, data:null, toast:null, compareA:1, compareB:2, compareSelectedMonth:null, compareMetric:'income-expense', accountHistoryId:null, txFilter:{scope:'month',q:'',type:'all',accountId:'all',categoryId:'all'} };
+const state = { page:'dashboard', reportYear:null, reportMonth:null, modal:null, data:null, toast:null, compareA:1, compareB:2, compareSelectedMonth:null, compareMetric:'income-expense', accountHistoryId:null, txFilter:{sort:'newest',scope:'month',q:'',type:'all',accountId:'all',categoryId:'all'} };
 
 function id(prefix='id'){ return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,8)}`; }
 function money(n=0){ return `${Number(n).toLocaleString(undefined,{maximumFractionDigits:2})} ETB`; }
 function esc(v=''){ return String(v).replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c])); }
 function isGregLeap(y){ return (y%4===0 && y%100!==0)||y%400===0; }
-function isEthLeap(y){ return y % 4 === 3; }
-function daysInEthMonth(y,m){ return m <= 12 ? 30 : (isEthLeap(y) ? 6 : 5); }
 function gregNewYearDay(gYear){ return isGregLeap(gYear+1) ? 12 : 11; }
 function currentEthiopianDate(){
   const now = new Date();
@@ -47,7 +47,6 @@ function currentEthiopianDate(){
   const delta = Math.floor((cur-start)/86400000);
   return {year:ecYear, month:Math.floor(delta/30)+1, day:(delta%30)+1};
 }
-function dateKey(d){ return d.year*10000+d.month*100+d.day; }
 function dateText(d){ return `${MONTHS[d.month-1]} ${d.day}, ${d.year}`; }
 function reportMonthOf(d){ return Math.min(d.month,12); }
 
@@ -61,6 +60,16 @@ function openDB(){
 async function storeOp(store, mode, fn){ const db=await openDB(); return new Promise((resolve,reject)=>{ const tx=db.transaction(store,mode); const os=tx.objectStore(store); const req=fn(os); req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error); }); }
 const db = { all:s=>storeOp(s,'readonly',o=>o.getAll()), put:(s,v)=>storeOp(s,'readwrite',o=>o.put(v)), del:(s,k)=>storeOp(s,'readwrite',o=>o.delete(k)), clear:s=>storeOp(s,'readwrite',o=>o.clear()) };
 
+// One IndexedDB transaction: either every store is replaced or nothing changes.
+async function restoreAll(data){
+  const conn=await openDB();
+  return new Promise((resolve,reject)=>{
+    const tx=conn.transaction(STORES,'readwrite');
+    tx.oncomplete=()=>{conn.close();resolve();}; tx.onabort=()=>{conn.close();reject(tx.error);};
+    try{ for(const s of STORES){ const os=tx.objectStore(s); os.clear(); for(const item of data[s]||[]) os.put(item); } }
+    catch(err){ tx.abort(); reject(err); }
+  });
+}
 async function getPrefs(){
   const all=await db.all('settings');
   return all.find(s=>s.id==='prefs') || {id:'prefs', lastAccountId:null, lastCategoryId:{}};
@@ -130,16 +139,16 @@ function accountBalanceAt(accountId,year,month){
 }
 function accountActivity(accountId){
   const out=[];
-  state.data.transactions.forEach(t=>{if(t.accountId===accountId)out.push({date:t.date,label:categoryName(t.categoryId),amount:t.type==='income'?Number(t.amount):-Number(t.amount),kind:t.type});});
+  state.data.transactions.forEach(t=>{if(t.accountId===accountId)out.push({id:t.id,date:t.date,label:categoryName(t.categoryId),amount:t.type==='income'?Number(t.amount):-Number(t.amount),kind:t.type});});
   state.data.loans.forEach(l=>{
-    if(l.accountId===accountId) out.push({date:l.date,label:`Loan to ${l.person}`,amount:-Number(l.amount),kind:'loan'});
-    (l.repayments||[]).forEach(r=>{if(r.accountId===accountId)out.push({date:r.date,label:`Loan repayment · ${l.person}`,amount:Number(r.amount),kind:'repayment'});});
+    if(l.accountId===accountId) out.push({id:l.id,date:l.date,label:`Loan to ${l.person}`,amount:-Number(l.amount),kind:'loan'});
+    (l.repayments||[]).forEach(r=>{if(r.accountId===accountId)out.push({id:r.id,date:r.date,label:`Loan repayment · ${l.person}`,amount:Number(r.amount),kind:'repayment'});});
   });
   state.data.transfers.forEach(t=>{
-    if(t.fromAccountId===accountId) out.push({date:t.date,label:`Transfer to ${accountName(t.toAccountId)}`,amount:-Number(t.amount),kind:'transfer'});
-    if(t.toAccountId===accountId) out.push({date:t.date,label:`Transfer from ${accountName(t.fromAccountId)}`,amount:Number(t.amount),kind:'transfer'});
+    if(t.fromAccountId===accountId) out.push({id:t.id,date:t.date,label:`Transfer to ${accountName(t.toAccountId)}`,amount:-Number(t.amount),kind:'transfer'});
+    if(t.toAccountId===accountId) out.push({id:t.id,date:t.date,label:`Transfer from ${accountName(t.fromAccountId)}`,amount:Number(t.amount),kind:'transfer'});
   });
-  return out.sort((a,b)=>dateKey(b.date)-dateKey(a.date));
+  return out.sort(newestFirst);
 }
 function financialInsights(year,month){
   const cur=monthTotals(year,month);
@@ -160,12 +169,12 @@ function changeMonth(delta){
   if(m<1){m=12;y--;} if(m>12){m=1;y++;}
   state.reportMonth=m; state.reportYear=y; render();
 }
-function toast(msg){ state.toast=msg; render(); setTimeout(()=>{state.toast=null;render();},1800); }
+function toast(msg){ state.toast=msg; render(); setTimeout(()=>{state.toast=null;document.querySelector('.toast')?.remove();},1800); }
 
 function layout(content){
   const nav=[['dashboard','🏠','Home'],['transactions','💸','Entries'],['loans','🤝','Loans'],['compare','📊','Compare'],['accounts','🏦','Accounts'],['settings','⚙️','Settings']];
   return `<div class="app-shell">
-    <header class="topbar"><div class="brand"><div class="brand-mark">ብ</div><div>BirrTrack</div></div><div class="top-actions"><button class="icon-btn theme-toggle" data-action="toggleTheme" title="Switch to ${currentTheme()==='dark'?'light':'dark'} mode" aria-label="Switch to ${currentTheme()==='dark'?'light':'dark'} mode">${currentTheme()==='dark'?'☀️':'🌙'}</button><button class="icon-btn" data-action="addTx" title="Add transaction">➕</button></div></header>
+    <header class="topbar"><div class="brand"><div class="brand-mark">ብ</div><div>BirrTrack${IS_BETA?' <small class="beta-tag">BETA</small>':''}</div></div><div class="top-actions"><button class="icon-btn theme-toggle" data-action="toggleTheme" title="Switch to ${currentTheme()==='dark'?'light':'dark'} mode" aria-label="Switch to ${currentTheme()==='dark'?'light':'dark'} mode">${currentTheme()==='dark'?'☀️':'🌙'}</button><button class="icon-btn" data-action="addTx" title="Add transaction">➕</button></div></header>
     <div class="flag-accent"></div>
     <main>${content}</main>
     <nav class="nav">${nav.map(([p,i,l])=>`<button data-page="${p}" class="${state.page===p?'active':''}"><span class="ico">${i}</span>${l}</button>`).join('')}</nav>
@@ -177,7 +186,7 @@ function monthSwitcher(){ return `<div class="month-switcher"><button class="ico
 function dashboard(){
   const t=currentMonthData();
   const insights=financialInsights(state.reportYear,state.reportMonth);
-  const recent=[...t.tx].sort((a,b)=>dateKey(b.date)-dateKey(a.date)).slice(0,6);
+  const recent=[...t.tx].sort(newestFirst).slice(0,6);
   const cat=categoryExpenseTotals(state.reportYear,state.reportMonth);
   const cats=Object.entries(cat).sort((a,b)=>b[1]-a[1]);
   const totalBalance=totalAccountBalance();
@@ -230,7 +239,7 @@ function txFilterMatches(tx){
   return true;
 }
 function txListHTML(){
-  const list=[...state.data.transactions].filter(txFilterMatches).sort((a,b)=>dateKey(b.date)-dateKey(a.date));
+  const list=[...state.data.transactions].filter(txFilterMatches).sort(SORTS[state.txFilter.sort][1]);
   if(!list.length) return '<div class="empty">No transactions match. Try clearing a filter.</div>';
   return `<div class="list">${list.map(tx=>`<div class="row"><div><div class="row-title">${categoryLabel(tx.categoryId)}</div><div class="row-sub">${dateText(tx.date)} · ${accountLabel(tx.accountId)}${tx.note?` · ${esc(tx.note)}`:''}</div></div><div class="row-end"><div class="amount ${tx.type==='income'?'good':'bad'}">${tx.type==='income'?'+':'-'}${money(tx.amount)}</div><div class="row-actions"><button class="chip" data-duplicate-tx="${tx.id}" title="Duplicate">⧉</button><button class="chip" data-edit-tx="${tx.id}" title="Edit">✎</button><button class="chip" data-delete-tx="${tx.id}" title="Delete">✕</button></div></div></div>`).join('')}</div>`;
 }
@@ -244,6 +253,7 @@ function transactions(){
       </div>
       <div class="filter-bar">
         <input id="txSearch" placeholder="🔍 Search notes, category, account" value="${esc(f.q)}">
+        <select id="txSort" aria-label="Sort">${Object.entries(SORTS).map(([k,[label]])=>`<option value="${k}" ${f.sort===k?'selected':''}>${label}</option>`).join('')}</select>
         <select id="txFilterType"><option value="all" ${f.type==='all'?'selected':''}>All types</option><option value="expense" ${f.type==='expense'?'selected':''}>💸 Expense</option><option value="income" ${f.type==='income'?'selected':''}>💰 Income</option></select>
         <select id="txFilterAccount"><option value="all">All accounts</option>${state.data.accounts.map(a=>`<option value="${a.id}" ${f.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select>
         <select id="txFilterCategory"><option value="all">All categories</option>${state.data.categories.map(c=>`<option value="${c.id}" ${f.categoryId===c.id?'selected':''}>${catEmoji(c)} ${esc(c.name)}</option>`).join('')}</select>
@@ -253,9 +263,9 @@ function transactions(){
 }
 
 function loans(){
-  const ls=[...state.data.loans].sort((a,b)=>dateKey(b.date)-dateKey(a.date));
+  const ls=[...state.data.loans].sort(newestFirst);
   const total=ls.reduce((s,l)=>s+loanOutstanding(l),0);
-  return layout(`<div class="page-head"><div><h1>Loans</h1><p>🤝 Money you loaned to other people.</p></div><button class="btn" data-action="addLoan">＋ New loan</button></div><div class="card" style="margin-bottom:12px"><div class="kpi-label">Total outstanding</div><div class="kpi-value">${money(total)}</div></div>${ls.length?`<div class="grid">${ls.map(l=>{const paid=loanPaid(l), out=loanOutstanding(l), pct=Math.min(100,Number(l.amount)?paid/Number(l.amount)*100:0);return `<section class="card loan-card"><div class="section-title"><div><h2>🧑 ${esc(l.person)}</h2><div class="row-sub">Loaned ${dateText(l.date)} · ${accountLabel(l.accountId)}</div></div><div class="row-actions"><button class="chip" data-edit-loan="${l.id}">Edit</button><button class="chip" data-delete-loan="${l.id}">Delete</button></div></div><div class="statline"><span>Original</span><strong>${money(l.amount)}</strong></div><div class="statline"><span>Returned</span><strong class="good">${money(paid)}</strong></div><div class="statline"><span>Outstanding</span><strong>${money(out)}</strong></div><div class="progress"><div style="width:${pct}%"></div></div>${out>0?`<button class="btn secondary" data-repay-loan="${l.id}">💵 Record repayment</button>`:'<div class="good"><strong>✅ Paid in full</strong></div>'}${(l.repayments||[]).length?`<div class="list">${[...l.repayments].sort((a,b)=>dateKey(b.date)-dateKey(a.date)).map(r=>`<div class="row"><div><div class="row-title">Repayment</div><div class="row-sub">${dateText(r.date)} · ${accountLabel(r.accountId)}${r.note?` · ${esc(r.note)}`:''}</div></div><div class="row-end"><div class="amount good">+${money(r.amount)}</div><div class="row-actions"><button class="chip" data-edit-repayment="${r.id}" data-loan-id="${l.id}" title="Edit repayment">✎</button><button class="chip" data-delete-repayment="${r.id}" data-loan-id="${l.id}" title="Delete repayment">✕</button></div></div></div>`).join('')}</div>`:''}</section>`}).join('')}</div>`:'<div class="card empty">No loans recorded.</div>'}`);
+  return layout(`<div class="page-head"><div><h1>Loans</h1><p>🤝 Money you loaned to other people.</p></div><button class="btn" data-action="addLoan">＋ New loan</button></div><div class="card" style="margin-bottom:12px"><div class="kpi-label">Total outstanding</div><div class="kpi-value">${money(total)}</div></div>${ls.length?`<div class="grid">${ls.map(l=>{const paid=loanPaid(l), out=loanOutstanding(l), pct=Math.min(100,Number(l.amount)?paid/Number(l.amount)*100:0);return `<section class="card loan-card"><div class="section-title"><div><h2>🧑 ${esc(l.person)}</h2><div class="row-sub">Loaned ${dateText(l.date)} · ${accountLabel(l.accountId)}</div></div><div class="row-actions"><button class="chip" data-edit-loan="${l.id}">Edit</button><button class="chip" data-delete-loan="${l.id}">Delete</button></div></div><div class="statline"><span>Original</span><strong>${money(l.amount)}</strong></div><div class="statline"><span>Returned</span><strong class="good">${money(paid)}</strong></div><div class="statline"><span>Outstanding</span><strong>${money(out)}</strong></div><div class="progress"><div style="width:${pct}%"></div></div>${out>0?`<button class="btn secondary" data-repay-loan="${l.id}">💵 Record repayment</button>`:'<div class="good"><strong>✅ Paid in full</strong></div>'}${(l.repayments||[]).length?`<div class="list">${[...l.repayments].sort(newestFirst).map(r=>`<div class="row"><div><div class="row-title">Repayment</div><div class="row-sub">${dateText(r.date)} · ${accountLabel(r.accountId)}${r.note?` · ${esc(r.note)}`:''}</div></div><div class="row-end"><div class="amount good">+${money(r.amount)}</div><div class="row-actions"><button class="chip" data-edit-repayment="${r.id}" data-loan-id="${l.id}" title="Edit repayment">✎</button><button class="chip" data-delete-repayment="${r.id}" data-loan-id="${l.id}" title="Delete repayment">✕</button></div></div></div>`).join('')}</div>`:''}</section>`}).join('')}</div>`:'<div class="card empty">No loans recorded.</div>'}`);
 }
 
 function compare(){
@@ -310,7 +320,7 @@ function accountUsage(accountId){
 }
 function accountUsageTotal(u){ return Object.values(u).reduce((s,n)=>s+n,0); }
 function accounts(){
-  const transfers=[...state.data.transfers].sort((a,b)=>dateKey(b.date)-dateKey(a.date));
+  const transfers=[...state.data.transfers].sort(newestFirst);
   const selected=state.accountHistoryId?state.data.accounts.find(a=>a.id===state.accountHistoryId):null;
   const historyMonths=selected?yearTotals(state.reportYear).map(x=>({month:x.month,balance:accountBalanceAt(selected.id,state.reportYear,x.month)})):[];
   const historyMax=selected?Math.max(1,...historyMonths.map(x=>Math.abs(x.balance))):1;
@@ -331,7 +341,7 @@ function settings(){
     <section class="card"><div class="section-title"><h2>💾 Backup & restore</h2></div><div class="notice">Your data exists only on this device. Export a backup regularly and keep the file somewhere safe.</div><div class="form-actions" style="justify-content:flex-start;flex-wrap:wrap"><button class="btn" data-action="exportBackup">⬇️ Export JSON backup</button><label class="btn secondary" style="display:inline-block">⬆️ Import JSON<input id="importFile" type="file" accept="application/json,.json" hidden></label><button class="btn secondary" data-action="exportCsv">📄 Export CSV</button></div></section>
     <section class="card"><div class="section-title"><h2>🏷️ Categories</h2><button class="btn small" data-action="addCategory">＋ Add</button></div><div class="cat-group"><h3>Expense</h3><div class="chips">${expenseCats.length?expenseCats.map(catChip).join(''):'<span class="muted">None yet.</span>'}</div></div><div class="cat-group" style="margin-top:12px"><h3>Income</h3><div class="chips">${incomeCats.length?incomeCats.map(catChip).join(''):'<span class="muted">None yet.</span>'}</div></div></section>
     <section class="card"><div class="section-title"><h2>⚡ Recurring templates</h2><button class="btn small" data-action="addTemplate">＋ Add</button></div>${state.data.templates.length?`<div class="list">${state.data.templates.map(t=>`<div class="row"><div><div class="row-title">${categoryLabel(t.categoryId)} ${esc(t.label)}</div><div class="row-sub">${t.type==='income'?'Income':'Expense'} · ${accountLabel(t.accountId)}${t.amount?` · ${money(t.amount)}`:' · amount set when logging'}</div></div><div style="display:flex;gap:6px"><button class="chip" data-edit-template="${t.id}">Edit</button><button class="chip" data-delete-template="${t.id}">Delete</button></div></div>`).join('')}</div>`:'<div class="empty">No templates yet. Add one for things like Salary or Rent to log them in one tap from the dashboard.</div>'}</section>
-    <section class="card"><div class="section-title"><h2>📊 Data summary</h2></div><div class="metric"><span>Transactions</span><strong>${state.data.transactions.length}</strong></div><div class="metric"><span>Loans</span><strong>${state.data.loans.length}</strong></div><div class="metric"><span>Accounts</span><strong>${state.data.accounts.length}</strong></div></section>
+    <section class="card"><div class="section-title"><h2>📊 Data summary</h2></div><div class="metric"><span>App version</span><strong>${APP_VERSION}${IS_BETA?' beta':''}</strong></div><div class="metric"><span>Transactions</span><strong>${state.data.transactions.length}</strong></div><div class="metric"><span>Loans</span><strong>${state.data.loans.length}</strong></div><div class="metric"><span>Accounts</span><strong>${state.data.accounts.length}</strong></div></section>
     <section class="card"><div class="section-title"><h2>⚠️ Danger zone</h2></div><button class="btn danger" data-action="wipe">Delete all local data</button></section>
   </div>`);
 }
@@ -347,7 +357,7 @@ function modalHTML(){
     const type=m.breakdownType==='income'?'income':'expense';
     const totals=monthTotals(state.reportYear,state.reportMonth);
     const total=type==='income'?totals.income:totals.expense;
-    const tx=[...totals.tx].filter(t=>t.type===type).sort((a,b)=>dateKey(b.date)-dateKey(a.date));
+    const tx=[...totals.tx].filter(t=>t.type===type).sort(newestFirst);
     const grouped={};
     tx.forEach(item=>{
       if(!grouped[item.categoryId]) grouped[item.categoryId]={total:0,count:0};
@@ -388,7 +398,7 @@ function modalHTML(){
   if(m.type==='tx'){
     const v = m.values || {type:'expense',amount:'',categoryId:'',accountId:state.data.accounts[0]?.id||'',note:'',date:currentEthiopianDate()};
     const isEdit = !!m.editId;
-    const recentTx=[...state.data.transactions].sort((a,b)=>dateKey(b.date)-dateKey(a.date)).slice(0,4);
+    const recentTx=[...state.data.transactions].sort(newestFirst).slice(0,4);
     const recentAmounts=[...new Set(recentTx.map(x=>Number(x.amount)).filter(Boolean))].slice(0,4);
     return `<div class="modal-wrap"><div class="modal tx-modal"><div class="section-title"><h2>${isEdit?'✎ Edit transaction':'➕ Add transaction'}</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="txForm">
       <div class="tx-type-toggle"><button type="button" class="${v.type==='expense'?'active':''}" data-set-tx-type="expense">💸 Expense</button><button type="button" class="${v.type==='income'?'active':''}" data-set-tx-type="income">💰 Income</button></div>
@@ -408,7 +418,7 @@ function modalHTML(){
   if(m.type==='transfer'){ const t=m.transferId?state.data.transfers.find(x=>x.id===m.transferId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${t?'✎ Edit transfer':'⇄ Transfer between accounts'}</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="transferForm"><div class="form-grid"><div class="field"><label>From</label><select id="trFrom">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.fromAccountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field"><label>To</label><select id="trTo">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.toAccountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field"><label>Amount (ETB)</label><input id="trAmount" type="number" step="0.01" min="0.01" value="${t?t.amount:''}" required></div>${dateFields('tr',t?.date||currentEthiopianDate())}<div class="field full"><label>Note</label><textarea id="trNote">${t?esc(t.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">${t?'Save changes':'Transfer'}</button></div></form></div></div>`; }
   if(m.type==='category'){ const c=m.categoryId?state.data.categories.find(x=>x.id===m.categoryId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${c?'✎ Edit':'➕ Add'} category</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="categoryForm"><div class="form-grid"><div class="field"><label>Name</label><input id="catName" value="${c?esc(c.name):''}" required></div><div class="field"><label>Type</label><select id="catType"><option value="expense" ${c?.type!=='income'?'selected':''}>💸 Expense</option><option value="income" ${c?.type==='income'?'selected':''}>💰 Income</option></select></div><div class="field full"><label>Emoji</label><input id="catEmojiInput" value="${c?esc(c.emoji||''):''}" maxlength="4" placeholder="🏷️"></div><div class="field full"><div class="chips">${CATEGORY_EMOJI_PICKS.map(e=>`<button type="button" class="chip" data-action="pickEmoji" data-emoji="${e}" data-target="catEmojiInput">${e}</button>`).join('')}</div></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
   if(m.type==='template'){ const t=m.templateId?state.data.templates.find(x=>x.id===m.templateId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${t?'✎ Edit':'➕ Add'} template</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="templateForm"><div class="form-grid"><div class="field full"><label>Label</label><input id="tplLabel" value="${t?esc(t.label):''}" placeholder="e.g. Salary, Rent" required></div><div class="field"><label>Type</label><select id="tplType"><option value="expense" ${t?.type!=='income'?'selected':''}>💸 Expense</option><option value="income" ${t?.type==='income'?'selected':''}>💰 Income</option></select></div><div class="field"><label>Amount (optional)</label><input id="tplAmount" type="number" step="0.01" min="0" value="${t&&t.amount?t.amount:''}" placeholder="Fill in when logging"></div><div class="field"><label>Category</label><select id="tplCategory"></select></div><div class="field"><label>Account</label><select id="tplAccount">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field full"><label>Note (optional)</label><textarea id="tplNote">${t?esc(t.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
-  if(m.type==='importPreview') return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>Restore backup</h2><button class="icon-btn" data-action="closeModal">✕</button></div><div class="notice">This will replace all current local data.</div><div class="metric"><span>Transactions</span><strong>${m.payload.data.transactions?.length||0}</strong></div><div class="metric"><span>Loans</span><strong>${m.payload.data.loans?.length||0}</strong></div><div class="metric"><span>Accounts</span><strong>${m.payload.data.accounts?.length||0}</strong></div><div class="form-actions"><button class="btn secondary" data-action="exportBackup">Export current first</button><button class="btn danger" data-action="confirmImport">Restore backup</button></div></div></div>`;
+  if(m.type==='importPreview') return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>Restore backup</h2><button class="icon-btn" data-action="closeModal">✕</button></div><div class="notice">This will replace all current local data.</div><div class="metric"><span>Transactions</span><strong>${m.payload.data.transactions?.length||0}</strong></div><div class="metric"><span>Loans</span><strong>${m.payload.data.loans?.length||0}</strong></div><div class="metric"><span>Accounts</span><strong>${m.payload.data.accounts?.length||0}</strong></div><div class="metric"><span>Transfers</span><strong>${m.payload.data.transfers?.length||0}</strong></div><div class="metric"><span>Categories</span><strong>${m.payload.data.categories?.length||0}</strong></div><div class="form-actions"><button class="btn secondary" data-action="exportBackup">Export current first</button><button class="btn danger" data-action="confirmImport">Restore backup</button></div></div></div>`;
   return '';
 }
 
@@ -434,7 +444,7 @@ async function exportBackup(){
   const payload={backupVersion:1,calendar:'ethiopian',createdAt:new Date().toISOString(),ethiopianCreatedDate:d,data}; download(`birrtrack-backup-${d.year}-${String(d.month).padStart(2,'0')}-${String(d.day).padStart(2,'0')}.json`,JSON.stringify(payload,null,2));
 }
 function exportCSV(){
-  const rows=[['Date (E.C.)','Type','Category','Account','Amount ETB','Note'],...[...state.data.transactions].sort((a,b)=>dateKey(a.date)-dateKey(b.date)).map(t=>[`${t.date.year}-${String(t.date.month).padStart(2,'0')}-${String(t.date.day).padStart(2,'0')}`,t.type,categoryName(t.categoryId),accountName(t.accountId),t.amount,t.note||''])];
+  const rows=[['Date (E.C.)','Type','Category','Account','Amount ETB','Note'],...[...state.data.transactions].sort(SORTS.oldest[1]).map(t=>[`${t.date.year}-${String(t.date.month).padStart(2,'0')}-${String(t.date.day).padStart(2,'0')}`,t.type,categoryName(t.categoryId),accountName(t.accountId),t.amount,t.note||''])];
   const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n'); download('birrtrack-transactions.csv',csv,'text/csv;charset=utf-8');
 }
 
@@ -474,7 +484,7 @@ function bind(){
     if(a==='txToday'){ const d=currentEthiopianDate(); const y=document.querySelector('#txYear'),m=document.querySelector('#txMonth'),day=document.querySelector('#txDay'); if(y)y.value=d.year;if(m)m.value=d.month;if(day)day.value=d.day; return; }
     if(a==='pickEmoji'){ const target=document.querySelector(`#${b.dataset.target}`); if(target) target.value=b.dataset.emoji; return; }
     if(a==='wipe'){ if(confirm('Delete all local BirrTrack data? This cannot be undone unless you have a backup.')){ for(const s of STORES) await db.clear(s); await seed(); toast('Local data deleted'); return; } }
-    if(a==='confirmImport'){ const p=state.modal.payload; for(const s of STORES){ await db.clear(s); for(const item of (p.data[s]||[])) await db.put(s,item); } state.modal=null; toast('Backup restored'); return; }
+    if(a==='confirmImport'){ const p=state.modal.payload; try{ await restoreAll(p.data); }catch(err){ alert('Restore failed. Your existing data was not changed. '+(err?.message||'')); return; } state.modal=null; toast('Backup restored'); return; }
     render();
   });
   document.querySelector('#txType')?.addEventListener('change',syncCategorySelect);
@@ -500,9 +510,10 @@ function bind(){
     if(net){ net.textContent=money(t.net); net.classList.toggle('good',t.net>=0); net.classList.toggle('bad',t.net<0); }
     if(view) view.dataset.viewCompareMonth=String(month);
   });
-  document.querySelector('#importFile')?.addEventListener('change',async e=>{ try{const text=await e.target.files[0].text(); const p=JSON.parse(text); if(p.backupVersion!==1||p.calendar!=='ethiopian'||!p.data) throw new Error('Not a valid BirrTrack backup.'); state.modal={type:'importPreview',payload:p};render();}catch(err){alert(err.message);} });
+  document.querySelector('#importFile')?.addEventListener('change',async e=>{ try{const text=await e.target.files[0].text(); const p=JSON.parse(text); const problems=validateBackup(p); if(problems.length) throw new Error(`Backup not restored:\n${problems.slice(0,8).join('\n')}${problems.length>8?`\n…and ${problems.length-8} more`:''}`); state.modal={type:'importPreview',payload:p};render();}catch(err){alert(err.message);} });
   document.querySelectorAll('[data-tx-scope]').forEach(b=>b.onclick=()=>{ state.txFilter.scope=b.dataset.txScope; render(); });
   document.querySelector('#txSearch')?.addEventListener('input',e=>{ state.txFilter.q=e.target.value; refreshTxList(); });
+  document.querySelector('#txSort')?.addEventListener('change',e=>{ state.txFilter.sort=e.target.value; refreshTxList(); });
   document.querySelector('#txFilterType')?.addEventListener('change',e=>{ state.txFilter.type=e.target.value; refreshTxList(); });
   document.querySelector('#txFilterAccount')?.addEventListener('change',e=>{ state.txFilter.accountId=e.target.value; refreshTxList(); });
   document.querySelector('#txFilterCategory')?.addEventListener('change',e=>{ state.txFilter.categoryId=e.target.value; refreshTxList(); });
@@ -544,10 +555,31 @@ function bind(){
   document.querySelector('#templateForm')?.addEventListener('submit',async e=>{e.preventDefault();const existing=state.modal.templateId?state.data.templates.find(x=>x.id===state.modal.templateId):null;const label=document.querySelector('#tplLabel').value.trim();if(!label)return;const amountVal=document.querySelector('#tplAmount').value;await db.put('templates',{id:existing?.id||id('tpl'),label,type:document.querySelector('#tplType').value,categoryId:document.querySelector('#tplCategory').value,accountId:document.querySelector('#tplAccount').value,amount:amountVal?Number(amountVal):null,note:document.querySelector('#tplNote').value.trim()});state.modal=null;toast(existing?'Template updated':'Template added');});
 }
 
+function showUpdate(worker){
+  if(document.querySelector('.update-bar')) return;
+  const bar=document.createElement('div'); bar.className='update-bar'; bar.setAttribute('role','status');
+  bar.innerHTML='<span>A new version is ready.</span><button class="btn small">Update now</button>';
+  bar.querySelector('button').onclick=()=>{
+    if(state.modal){ alert('Save or close the open form first, then update.'); return; }
+    navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});
+    worker.postMessage('SKIP_WAITING');
+  };
+  document.body.appendChild(bar);
+}
+async function watchForUpdates(){
+  if(!('serviceWorker' in navigator)) return;
+  try{
+    const reg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
+    const check=w=>{ if(w?.state==='installed' && navigator.serviceWorker.controller) showUpdate(w); };
+    check(reg.waiting);
+    reg.addEventListener('updatefound',()=>{const w=reg.installing;w?.addEventListener('statechange',()=>check(w));});
+    document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') reg.update().catch(()=>{}); });
+  }catch{}
+}
 async function init(){
   applyTheme(currentTheme(),false);
   const d=currentEthiopianDate(); state.reportYear=d.year; state.reportMonth=Math.min(d.month,12); state.compareSelectedMonth=state.reportMonth;
   await seed(); await render();
-  if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  watchForUpdates();
 }
 init();

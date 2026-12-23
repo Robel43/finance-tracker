@@ -1,0 +1,52 @@
+export const STORES = ['transactions','loans','transfers','accounts','categories','settings','templates'];
+export const dateKey = d => d.year*10000+d.month*100+d.day;
+export const isEthLeap = y => y%4===3;
+export const daysInEthMonth = (y,m) => m<=12 ? 30 : (isEthLeap(y)?6:5);
+
+// Record ids are prefix_<base36 milliseconds>_random. Anything else counts as 0 (oldest).
+export function createdAt(x){
+  const m=/^[a-z]+_([0-9a-z]{8,9})_/.exec(String(x?.id));
+  const t=m?parseInt(m[1],36):0;
+  return t>=1.5e12 && t<4e12 ? t : 0;
+}
+const byId=(a,b)=>String(b.id).localeCompare(String(a.id));
+export const recentlyAdded=(a,b)=>createdAt(b)-createdAt(a) || byId(a,b);
+export const newestFirst=(a,b)=>dateKey(b.date)-dateKey(a.date) || recentlyAdded(a,b);
+export const SORTS={
+  newest:['Newest date',newestFirst],
+  added:['Recently added',recentlyAdded],
+  oldest:['Oldest first',(a,b)=>newestFirst(b,a)],
+  high:['Highest amount',(a,b)=>b.amount-a.amount || newestFirst(a,b)],
+  low:['Lowest amount',(a,b)=>a.amount-b.amount || newestFirst(a,b)]
+};
+
+// Returns a list of problems. An empty list means the backup is safe to restore.
+export function validateBackup(p){
+  const errors=[], bad=m=>errors.push(m);
+  if(p?.backupVersion!==1 || p.calendar!=='ethiopian' || !p.data || typeof p.data!=='object') return ['Not a BirrTrack version 1 backup.'];
+  const d=p.data, ids={};
+  Object.keys(d).forEach(k=>{ if(!STORES.includes(k)) bad(`Unsupported section "${k}".`); });
+  for(const s of STORES){
+    ids[s]=new Set();
+    if(d[s]===undefined) continue;
+    if(!Array.isArray(d[s])) return [`"${s}" is not a list.`];
+    for(const r of d[s]){
+      if(!r || typeof r.id!=='string' || !/^[\w-]+$/.test(r.id)) bad(`${s}: record with a missing or invalid id.`);
+      else if(ids[s].has(r.id)) bad(`${s}: duplicate id ${r.id}.`);
+      else ids[s].add(r.id);
+    }
+  }
+  if(errors.length) return errors;
+  if(!ids.accounts.size) bad('The backup has no accounts.');
+  const amount=(r,w)=>{ if(!(Number.isFinite(Number(r.amount)) && Number(r.amount)>0)) bad(`${w}: invalid amount.`); };
+  const date=(r,w)=>{ const x=r.date; if(!x || ![x.year,x.month,x.day].every(Number.isInteger) || x.month<1 || x.month>13 || x.day<1 || x.day>daysInEthMonth(x.year,x.month)) bad(`${w}: invalid Ethiopian date.`); };
+  const ref=(set,v,w)=>{ if(!ids[set].has(v)) bad(`${w}: refers to a missing record in ${set}.`); };
+  for(const t of d.transactions||[]){ const w=`Transaction ${t.id}`; amount(t,w); date(t,w); ref('accounts',t.accountId,w); ref('categories',t.categoryId,w); if(!['income','expense'].includes(t.type)) bad(`${w}: invalid type.`); }
+  for(const t of d.transfers||[]){ const w=`Transfer ${t.id}`; amount(t,w); date(t,w); ref('accounts',t.fromAccountId,w); ref('accounts',t.toAccountId,w); }
+  for(const l of d.loans||[]){
+    const w=`Loan ${l.id}`; amount(l,w); date(l,w); ref('accounts',l.accountId,w);
+    if(l.repayments!==undefined && !Array.isArray(l.repayments)){ bad(`${w}: invalid repayments.`); continue; }
+    for(const r of l.repayments||[]){ const rw=`${w} repayment`; if(!r){ bad(`${rw}: empty.`); continue; } amount(r,rw); date(r,rw); ref('accounts',r.accountId,rw); }
+  }
+  return errors;
+}

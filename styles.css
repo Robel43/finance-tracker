@@ -462,3 +462,5 @@ html[data-theme="dark"] .trend-tooltip { background:#172033; }
   .trend-tooltip { font-size:9px; padding:6px 7px; }
   .trend-tooltip strong { font-size:10px; }
 }
+.beta-tag { background:#e8890c; color:#111; border-radius:6px; padding:2px 6px; font-size:11px; }
+.update-bar { position:fixed; left:12px; right:12px; bottom:calc(84px + env(safe-area-inset-bottom, 0px)); z-index:90; display:flex; justify-content:space-between; align-items:center; gap:10px; background:#142236; color:#fff; padding:10px 14px; border-radius:12px; }
