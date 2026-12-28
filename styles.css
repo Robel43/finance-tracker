@@ -753,16 +753,6 @@ html[data-theme=dark] .wallet-actions .btn.secondary{background:transparent;bord
 .wallet-actions button:disabled{opacity:.45;cursor:default}
 .wallet-activity{margin-top:23px}
 .wallet-activity h2{margin-bottom:11px}
-.wallet-activity-row{width:100%;display:flex;align-items:center;gap:11px;padding:14px 15px;min-height:55px;border-radius:17px;background:var(--card);border:1px solid var(--line);color:var(--ink);font-weight:700;font-size:14px;text-align:left}
-.wallet-activity-row>.ui-icon:first-child{width:23px;height:23px;color:var(--brand)}
-.wallet-activity-row>.ui-icon:last-child{margin-left:auto;color:var(--muted)}
-.wallet-activity .account-history-card{margin-top:8px}
-.wallet-secondary{margin-top:8px;padding:0;border:0;background:transparent;border-radius:13px;color:var(--ink)}
-.wallet-secondary>summary{cursor:pointer;color:var(--muted);font-size:12px;font-weight:650;min-height:36px;padding:8px 6px;background:transparent;border:0}
-.wallet-secondary[open]{background:var(--card);padding:3px 11px 10px}
-.wallet-management{display:grid;gap:8px;padding:8px 2px}
-.wallet-management .row-actions{flex-wrap:wrap}
-.wallet-management small{color:var(--muted)}
 @media(min-width:500px){.home-wallet-scroll{margin-inline:0;padding-inline:0}.wallet-home{flex-basis:calc((100% - 22px)/3.15)}.home-balance-top{min-height:155px}.wallet-front{max-height:220px}.wallet-peek{min-height:78px}}
 @media(max-width:360px){main[data-current-page="dashboard"],main[data-current-page="accounts"]{padding-inline:11px}.home-wallet-scroll{margin-inline:-11px;padding-inline:11px}.wallet-home{flex-basis:140px}.home-flow-item{gap:5px;padding-inline:4px}.flow-icon{width:28px;height:28px}.home-recent-row{padding:8px;gap:6px}.recent-icon{width:30px;height:30px}.wallet-peek{padding-inline:11px}.art-wallet-head{font-size:13px}.wallet-peek .art-wallet-value{font-size:16px}.wallet-front{padding:14px}.home-balance-top{padding-inline:14px}}
 .wallet-home{flex-basis:clamp(128px,34%,186px)}
@@ -772,3 +762,68 @@ html[data-theme=dark] .wallet-actions .btn.secondary{background:transparent;bord
 html[data-theme=dark] .balance-net.masked{background:#29274e;color:#d7d4ec}
 @media(min-width:500px){.wallet-home{flex-basis:calc((100% - 22px)/3.15)}}
 @media(max-width:360px){.wallet-home{flex-basis:126px}}
+
+/* Accounts: dedicated detail screens and grouped navigation rows, never inline disclosures. */
+.wallet-nav-group{display:grid;gap:0;border:1px solid var(--line);border-radius:19px;background:var(--card);overflow:hidden}
+.wallet-nav-row{display:flex;align-items:center;gap:12px;min-width:0;min-height:59px;width:100%;padding:12px 13px;border:0;background:transparent;color:var(--ink);text-align:left;font-size:14px;font-weight:650;cursor:pointer}
+.wallet-nav-row+.wallet-nav-row{border-top:1px solid var(--line)}
+.wallet-nav-row:active{background:var(--soft)}
+.wallet-nav-icon{display:grid;place-items:center;flex:none;width:35px;height:35px;border-radius:11px;background:color-mix(in srgb,var(--brand) 12%,var(--card));color:var(--brand)}
+.wallet-nav-icon .ui-icon{width:21px;height:21px}
+.wallet-nav-label{min-width:0;flex:1;line-height:1.3;overflow-wrap:anywhere}
+.wallet-nav-row>.ui-icon:last-child{width:19px;height:19px;color:var(--muted);margin-left:auto}
+.wallet-nav-danger{color:var(--bad)}
+.wallet-nav-danger .wallet-nav-icon{background:color-mix(in srgb,var(--bad) 10%,var(--card));color:var(--bad)}
+.wallet-all-activity{margin-top:20px}
+.wallet-all-activity h2{font-size:16px;color:var(--muted);font-weight:650;letter-spacing:-.15px}
+main:is([data-current-page="accountHistory"],[data-current-page="accountManage"],[data-current-page="transferHistory"],[data-current-page="reconciliationHistory"]){width:min(620px,100%);padding:8px 14px 20px;overflow-x:hidden}
+.account-detail-header{display:grid;gap:8px;margin:0 0 17px}
+.account-back{display:inline-flex;align-items:center;justify-self:start;gap:4px;min-height:38px;padding:3px 6px 3px 0;border:0;background:none;color:var(--brand);font-weight:650;font-size:13px}
+.account-back .ui-icon{width:19px;height:19px}
+.account-detail-title{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.account-detail-title h1{font-size:26px;font-weight:750;line-height:1.2;letter-spacing:-.7px;margin:0;min-width:0}
+.account-header-action{min-height:42px;font-weight:650;flex:none}
+.account-header-action:disabled{opacity:.5;cursor:default}
+.account-summary-card{display:grid;gap:14px;min-height:120px;padding:16px 18px;cursor:default;border-radius:21px}
+.account-summary-card .art-wallet-head{font-size:18px}
+.account-summary-card .art-wallet-head .ui-icon{width:25px;height:25px}
+.account-summary-balance{display:grid;gap:4px;min-width:0}
+.account-summary-balance>span{font-size:12px;font-weight:600;opacity:.9}
+.account-summary-balance>strong{font-size:clamp(26px,7vw,35px);letter-spacing:-.9px;line-height:1.2;font-weight:800;overflow-wrap:anywhere}
+.account-summary-card .wallet-reserved{justify-self:start;font-size:11px}
+.account-detail-section{margin-top:22px;min-width:0}
+.account-section-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.account-section-heading h2{font-size:18px;letter-spacing:-.35px;font-weight:750;line-height:1.3;margin:0}
+.history-year-control{display:flex;align-items:center;gap:5px;color:var(--ink);font-size:12px;white-space:nowrap}
+.history-year-control .icon-btn{min-width:32px;width:32px;height:35px;min-height:35px;border-radius:11px;padding:0}
+.history-year-control .icon-btn:disabled{opacity:.45;cursor:default}
+.history-year-control .ui-icon{width:17px;height:17px}
+.account-chart-scroll{overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:17px;background:var(--card);padding:10px 8px;scrollbar-width:thin;overscroll-behavior-inline:contain;scroll-snap-type:x proximity}
+.account-chart-scroll .account-history-chart{height:178px;min-width:755px;gap:6px;padding:3px 2px 6px}
+.account-chart-scroll .history-col{grid-template-rows:1fr auto auto;min-width:55px;scroll-snap-align:start}
+.account-chart-scroll .history-bar-wrap{height:100%;background:linear-gradient(to top,transparent 49%,var(--line) 50%,transparent 51%);border-bottom:1px solid var(--line)}
+.account-chart-scroll .history-bar-wrap i{width:23px;border-radius:5px 5px 2px 2px}
+.account-chart-scroll .history-col>small{font-size:9px;line-height:1.2;overflow-wrap:anywhere;min-height:22px}
+.account-chart-scroll .history-col>span{font-weight:650}
+.account-chart-hidden,.account-detail-empty{display:grid;gap:8px;place-items:center;text-align:center;color:var(--muted);padding:24px 16px;font-size:13px;border:1px solid var(--line);border-radius:17px;background:var(--card)}
+.account-text-button{border:0;background:transparent;color:var(--brand);font-size:12px;font-weight:650;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:7px 10px;min-height:36px;border-radius:9px}
+.account-text-button:active{background:var(--soft)}
+.account-text-button .ui-icon{width:15px;height:15px}
+.account-record-list{display:grid;gap:8px}
+.account-record{display:flex;align-items:center;gap:9px;min-height:60px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:15px;background:var(--card)}
+.account-record-text{display:grid;gap:4px;min-width:0;flex:1}
+.account-record-text strong{font-weight:650;font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+.account-record-text small{font-size:11px;color:var(--muted);line-height:1.35;overflow-wrap:anywhere}
+.account-record-amount{font-size:13px;font-weight:750;text-align:right;max-width:42%;overflow-wrap:anywhere;min-width:0}
+.account-facts{display:grid;border:1px solid var(--line);background:var(--card);border-radius:17px;overflow:hidden}
+.account-facts>div,.reconciliation-facts>div{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:14px;color:var(--muted);font-size:13px}
+.account-facts>div+div{border-top:1px solid var(--line)}
+.account-facts strong,.reconciliation-facts strong{color:var(--ink);font-size:13px;font-weight:650;text-align:right;overflow-wrap:anywhere}
+.ledger-record{border:1px solid var(--line);border-radius:17px;background:var(--card);overflow:hidden}
+.ledger-record>.account-record{border:0;border-radius:0}
+.ledger-record-actions{display:flex;gap:8px;justify-content:flex-end;padding:0 9px 5px}
+.ledger-record-actions :is([data-delete-transfer],[data-delete-adjustment]){color:var(--bad)}
+.reconciliation-facts{padding:0 11px}
+.reconciliation-facts>div{padding:7px 5px;font-size:12px}
+.reconciliation-facts strong{font-size:12px}
+@media(max-width:360px){main:is([data-current-page="accountHistory"],[data-current-page="accountManage"],[data-current-page="transferHistory"],[data-current-page="reconciliationHistory"]){padding-inline:11px}.wallet-nav-row{padding:10px 11px;gap:10px}.account-detail-title h1{font-size:24px}.account-record{padding:10px 8px;gap:7px}.account-record-amount{font-size:12px}}

@@ -29,7 +29,7 @@ function applyTheme(theme,persist=true){
 function toggleTheme(){ applyTheme(currentTheme()==='dark'?'light':'dark'); }
 
 const $app = document.querySelector('#app');
-const state = { page:'dashboard', reportYear:null, reportMonth:null, modal:null, data:null, toast:null, compareA:1, compareB:2, compareSelectedMonth:null, compareMetric:'income-expense', accountHistoryId:null, walletSelectedId:null, txFilter:{sort:'newest',scope:'month',q:'',type:'all',accountId:'all',categoryId:'all'} };
+const state = { page:'dashboard', reportYear:null, reportMonth:null, modal:null, data:null, toast:null, compareA:1, compareB:2, compareSelectedMonth:null, compareMetric:'income-expense', walletSelectedId:null, walletHistoryYear:null, txFilter:{sort:'newest',scope:'month',q:'',type:'all',accountId:'all',categoryId:'all'} };
 
 function id(prefix='id'){ return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,8)}`; }
 let privateAmounts=true, spendingPick=null, motionDirection=0, compareYearB=null, trendScale="month", trendPick=0;
@@ -260,14 +260,16 @@ function toast(msg){ state.toast=msg; render(); setTimeout(()=>{state.toast=null
 const uiPaths={rise:'M3 18l7-7 4 4 7-9 M14 6h7v7',fall:'M3 6l7 7 4-4 7 9 M14 18h7v-7',netFlow:'M4 8h16M4 16h16',home:'M3 10l9-7 9 7v10H5V10 M9 20v-7h6v7',entries:'M6 3h12v18H6z M9 7h6 M9 11h6 M9 15h4',wallet:'M3 6h18v14H3z M15 11h6v5h-6z',chart:'M12 3v9h9 A9 9 0 1 1 12 3z M15 2v7h7 A9 9 0 0 0 15 2z',menu:'M4 6h16 M4 12h16 M4 18h16',eye:'M2 12q10-14 20 0-10 14-20 0 M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6',off:'M3 3l18 18 M10 5q7-2 12 7l-3 4 M6 6l-4 6q5 9 14 6',sun:'M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2',moon:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11',next:'M9 5l7 7-7 7',back:'M19 12H5l6-6 M5 12l6 6',plus:'M12 5v14 M5 12h14',transfer:'M3 7h17l-4-4 M20 17H3l4 4'};
 Object.assign(uiPaths,{bank:'M3 9l9-6 9 6H3 M5 11v7 M10 11v7 M14 11v7 M19 11v7 M3 21h18',cash:'M3 6h18v12H3z M9 12a3 3 0 1 0 6 0 3 3 0 1 0 -6 0 M6 12h.01 M18 12h.01',phone:'M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2',leaf:'M4 20C8 14 15 9 20 4 M5 16C-1 7 11 4 21 3c1 11-5 19-16 13',lock:'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4 M12 15v2',down:'M12 4v16 M5 13l7 7 7-7',up:'M12 20V4 M5 11l7-7 7 7',calendar:'M4 6h16v15H4z M8 3v6 M16 3v6 M4 11h16 M8 15h3 M13 15h3',chevronDown:'M6 9l6 6 6-6',chevronLeft:'M15 5l-7 7 7 7',bag:'M5 8h14l1 13H4z M8 9V6a4 4 0 0 1 8 0v3',car:'M5 9l2-5h10l2 5 M4 10h16l1 8H3z M5 18v3 M19 18v3 M6 14h2 M16 14h2',food:'M5 3v8 M8 3v8 M11 3v8 M5 8q3 5 6 0 M8 11v10 M18 3q-4 4-4 10h4v8',briefcase:'M3 7h18v13H3z M8 7V4h8v3 M3 12h18 M10 12v2h4v-2',settings:'M4 7h16 M4 17h16 M8 4v6 M16 14v6'});
 function uiIcon(name){return `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${uiPaths[name]}"/></svg>`;}
+const ACCOUNT_DETAIL_PAGES=['accountHistory','accountManage','transferHistory','reconciliationHistory'];
+Object.assign(uiPaths,{edit:'M4 20l4-1L20 7l-4-4L4 15z M13 6l4 4',reconcile:'M5 8h14 M12 4v16 M5 20h14 M5 8l-3 6h6z M19 8l-3 6h6z',trash:'M4 7h16 M9 7V4h6v3 M6 7l1 14h10l1-14 M10 11v6 M14 11v6',history:'M3 12a9 9 0 1 0 3-7 M3 4v5h5 M12 7v6l4 2'});
 function layout(content){
   const nav=[['dashboard','home','Home'],['transactions','entries','Entries'],['accounts','wallet','Accounts'],['compare','chart','Insights'],['more','menu','More']];
   return `<div class="app-shell">
-    <header class="topbar"><div class="brand"><div class="brand-mark">ብ</div><div>BirrTrack${IS_BETA?' <small class="beta-tag">BETA</small>':''}</div></div><div class="top-actions">${['dashboard','transactions','accounts','compare','analytics','spending','plan','goals','recurring','loans','templates','settings'].includes(state.page)?`<button class="icon-btn" data-action="privacy" aria-label="${privateAmounts?'Show':'Hide'} financial amounts">${uiIcon(privateAmounts?'off':'eye')}</button>`:''}<button class="icon-btn theme-toggle" data-action="toggleTheme" title="Switch to ${currentTheme()==='dark'?'light':'dark'} mode" aria-label="Switch to ${currentTheme()==='dark'?'light':'dark'} mode">${uiIcon(currentTheme()==='dark'?'sun':'moon')}</button></div></header>
+    <header class="topbar"><div class="brand"><div class="brand-mark">ብ</div><div>BirrTrack${IS_BETA?' <small class="beta-tag">BETA</small>':''}</div></div><div class="top-actions">${['dashboard','transactions','accounts',...ACCOUNT_DETAIL_PAGES,'compare','analytics','spending','plan','goals','recurring','loans','templates','settings'].includes(state.page)?`<button class="icon-btn" data-action="privacy" aria-label="${privateAmounts?'Show':'Hide'} financial amounts">${uiIcon(privateAmounts?'off':'eye')}</button>`:''}<button class="icon-btn theme-toggle" data-action="toggleTheme" title="Switch to ${currentTheme()==='dark'?'light':'dark'} mode" aria-label="Switch to ${currentTheme()==='dark'?'light':'dark'} mode">${uiIcon(currentTheme()==='dark'?'sun':'moon')}</button></div></header>
     <div class="flag-accent"></div>
     <main data-current-page="${state.page}" class="${motionDirection?'month-motion':''}" style="--motion-dir:${motionDirection*12}px">${['plan','goals','recurring','loans','settings','categories','templates','backup'].includes(state.page)?`<button class="btn secondary back-link" data-page="more">${uiIcon('back')} More</button>`:''}${['compare','analytics','spending'].includes(state.page)?insightNav():''}${content}</main>
     ${state.page==='transactions'?`<button class="floating-add" data-action="addTx" aria-label="Add transaction">${uiIcon('plus')}</button>`:''}
-    <nav class="nav">${nav.map(([p,i,l])=>`<button data-page="${p}" class="${(state.page===p||(p==='compare'&&['analytics','spending'].includes(state.page))||(p==='more'&&['plan','goals','recurring','loans','settings','categories','templates','backup'].includes(state.page)))?'active':''}"><span class="ico">${uiIcon(i)}</span>${l}</button>`).join('')}</nav>
+    <nav class="nav">${nav.map(([p,i,l])=>`<button data-page="${p}" class="${(state.page===p||(p==='accounts'&&ACCOUNT_DETAIL_PAGES.includes(state.page))||(p==='compare'&&['analytics','spending'].includes(state.page))||(p==='more'&&['plan','goals','recurring','loans','settings','categories','templates','backup'].includes(state.page)))?'active':''}"><span class="ico">${uiIcon(i)}</span>${l}</button>`).join('')}</nav>
     ${state.modal?modalHTML():''}${state.toast?`<div class="toast">${esc(state.toast)}</div>`:''}
   </div>`;
 }
@@ -458,30 +460,76 @@ function accountUsage(accountId){
   };
 }
 function accountUsageTotal(u){ return Object.values(u).reduce((s,n)=>s+n,0); }
+// Account details are full pages, not expandable native disclosures.
+function selectedWallet(){
+  const all=walletAccounts();
+  const a=all.find(a=>a.id===state.walletSelectedId)||all[0];
+  state.walletSelectedId=a?.id||null;
+  return a;
+}
+function walletNavigationRow(icon,label,attr,{danger=false,chevron=true}={}){
+  return `<button type="button" class="wallet-nav-row ${danger?'wallet-nav-danger':''}" ${attr}><span class="wallet-nav-icon">${uiIcon(icon)}</span><span class="wallet-nav-label">${label}</span>${chevron?uiIcon('next'):''}</button>`;
+}
+function accountDetailHeader(title,action=''){
+  return `<div class="account-detail-header"><button class="account-back" data-page="accounts" aria-label="Back to accounts">${uiIcon('chevronLeft')}<span>Accounts</span></button><div class="account-detail-title"><h1>${title}</h1>${action}</div></div>`;
+}
+function accountSummary(a){
+  const {tone,icon}=walletIdentity(a);
+  return `<section class="art-wallet art-${tone} account-summary-card"><span class="wallet-art" aria-hidden="true"><i></i><i></i><i></i></span><div class="art-wallet-head">${uiIcon(icon)}<span>${esc(a.name)}</span></div><div class="account-summary-balance"><span>Current balance</span><strong>${financialAmount(accountBalance(a.id))}</strong></div>${walletReserved(a)}</section>`;
+}
 function accounts(){
-  const accounts=walletAccounts(), selected=accounts.find(a=>a.id===state.walletSelectedId)||accounts[0];
-  state.walletSelectedId=selected?.id||null;
-  const back=accounts.filter(a=>a.id!==selected?.id).reverse(), transfers=[...state.data.transfers].sort(newestFirst);
-  const expanded=selected&&state.accountHistoryId===selected.id;
-  const historyMonths=expanded?yearTotals(state.reportYear).map(x=>({month:x.month,balance:accountBalanceAt(selected.id,state.reportYear,x.month)})):[];
-  const historyMax=Math.max(1,...historyMonths.map(x=>Math.abs(x.balance)));
-  const activity=expanded?accountActivity(selected.id).slice(0,10):[];
+  const all=walletAccounts(),selected=selectedWallet(),back=all.filter(a=>a.id!==selected?.id).reverse();
   return layout(`<div class="page-head accounts-page-head"><h1>Accounts</h1></div>
     <section class="wallet-total"><div>Total account balance</div><strong>${financialAmount(totalAccountBalance())}</strong></section>
     ${selected?`<div class="wallet-stack" aria-label="Select an account">
       ${back.length?`<div class="wallet-back-stack ${back.length>4?'wallet-scroll-stack':''}" ${back.length>4?'tabindex="0" aria-label="Scroll for more accounts"':''}>${back.map((a,i)=>walletCard(a,'peek',back.length-1-i)).join('')}</div>`:''}
       ${walletCard(selected,'front')}
     </div>`:''}
-    <div class="wallet-actions"><button class="btn" data-action="addAccount">${uiIcon('plus')} Add account</button><button class="btn secondary" data-action="addTransfer" ${accounts.length<2?'disabled':''}>${uiIcon('transfer')} Transfer</button></div>
-    ${selected?`<section class="wallet-activity"><h2>${esc(selected.name)} · Activity</h2>
-      <button class="wallet-activity-row" data-account-history="${esc(selected.id)}" aria-expanded="${!!expanded}">${uiIcon('entries')}<span>Account history</span>${uiIcon(expanded?'chevronDown':'next')}</button>
-      ${expanded?`<section class="card account-history-card"><div class="section-title"><div><h2>Balance history</h2><div class="row-sub">${state.reportYear} E.C. monthly closing balances</div></div></div>
-      <div class="account-history-chart">${historyMonths.map(x=>`<div class="history-col"><div class="history-bar-wrap"><i class="${x.balance>=0?'positive':'negative'}" style="height:${Math.max(3,Math.abs(x.balance)/historyMax*100)}%"></i></div><span>${MONTHS_EN[x.month-1].slice(0,3)}</span><small>${money(x.balance)}</small></div>`).join('')}</div>
-      <div class="section-title history-activity-title"><h2>Recent account activity</h2></div>${activity.length?`<div class="list">${activity.map(x=>`<div class="row"><div><div class="row-title">${esc(x.label)}</div><div class="row-sub">${dateText(x.date)}</div></div><div class="amount ${x.amount>=0?'income-text':'expense-text'}">${privateAmounts?'':x.amount>=0?'+':'−'}${money(Math.abs(x.amount))}</div></div>`).join('')}</div>`:'<div class="empty">No account activity yet.</div>'}</section>`:''}
-      <details class="wallet-secondary" data-wallet-manage><summary>Manage account</summary><div class="wallet-management"><small>Opening balance: ${money(selected.openingBalance)}</small><div class="row-actions"><button class="chip" data-reconcile="${esc(selected.id)}">Reconcile</button><button class="chip" data-edit-account="${esc(selected.id)}">Edit</button><button class="chip" data-delete-account="${esc(selected.id)}">Delete</button></div></div></details>
-    </section>`:''}
-    ${state.data.adjustments.length?`<details class="wallet-secondary"><summary>Reconciliation history</summary><div class="list">${[...state.data.adjustments].sort(newestFirst).map(x=>`<div class="row"><div><div class="row-title">${accountLabel(x.accountId)}</div><div class="row-sub">${dateText(x.date)} · app ${money(x.calculated)} → actual ${money(x.actual)}${x.note?` · ${esc(x.note)}`:''}</div></div><div class="row-end"><div class="amount">${x.amount>0?'+':''}${money(x.amount)}</div><div class="row-actions"><button class="chip" data-delete-adjustment="${x.id}" title="Delete">✕</button></div></div></div>`).join('')}</div></details>`:''}
-    <details class="wallet-secondary"><summary>Transfer history</summary>${transfers.length?`<div class="list">${transfers.map(t=>`<div class="row"><div><div class="row-title">${accountLabel(t.fromAccountId)} → ${accountLabel(t.toAccountId)}</div><div class="row-sub">${dateText(t.date)}${t.note?` · ${esc(t.note)}`:''}</div></div><div class="row-end"><div class="amount">${money(t.amount)}</div><div class="row-actions"><button class="chip" data-edit-transfer="${t.id}" title="Edit">✎</button><button class="chip" data-delete-transfer="${t.id}" title="Delete">✕</button></div></div></div>`).join('')}</div>`:'<div class="empty">No transfers yet.</div>'}</details>`); 
+    <div class="wallet-actions"><button class="btn" data-action="addAccount">${uiIcon('plus')} Add account</button><button class="btn secondary" data-action="addTransfer" ${all.length<2?'disabled':''}>${uiIcon('transfer')} Transfer</button></div>
+    ${selected?`<section class="wallet-activity"><h2>${esc(selected.name)} · Activity</h2><div class="wallet-nav-group">
+      ${walletNavigationRow('entries','Account history','data-page="accountHistory"')}
+      ${walletNavigationRow('settings','Manage account','data-page="accountManage"')}
+    </div></section>`:''}
+    <section class="wallet-activity wallet-all-activity"><h2>All accounts</h2><div class="wallet-nav-group">
+      ${walletNavigationRow('transfer','Transfer history','data-page="transferHistory"')}
+      ${walletNavigationRow('reconcile','Reconciliation history','data-page="reconciliationHistory"')}
+    </div></section>`);
+}
+function accountHistory(){
+  const a=selectedWallet();
+  if(!a){state.page='accounts';return accounts();}
+  const year=state.walletHistoryYear??state.reportYear;
+  const months=Array.from({length:12},(_,i)=>({month:i+1,balance:accountBalanceAt(a.id,year,i+1)}));
+  const max=Math.max(1,...months.map(x=>Math.abs(x.balance)));
+  const activity=accountActivity(a.id).slice(0,10);
+  return layout(`${accountDetailHeader('Account history')}${accountSummary(a)}
+    <section class="account-detail-section account-balance-history"><div class="account-section-heading"><h2>Balance history</h2><div class="history-year-control"><button class="icon-btn" data-history-year="-1" aria-label="Previous year" ${year<=1?'disabled':''}>${uiIcon('chevronLeft')}</button><strong>${year} E.C.</strong><button class="icon-btn" data-history-year="1" aria-label="Next year">${uiIcon('next')}</button></div></div>
+      ${privateAmounts?`<div class="account-chart-hidden"><span>Balances hidden</span><button class="account-text-button" data-action="privacy">Show balances</button></div>`:`<div class="account-chart-scroll" tabindex="0" aria-label="Monthly closing balances, scroll to view all months"><div class="account-history-chart">${months.map(x=>`<div class="history-col"><div class="history-bar-wrap"><i class="${x.balance>=0?'positive':'negative'}" style="height:${Math.max(3,Math.abs(x.balance)/max*100)}%"></i></div><span>${MONTHS_EN[x.month-1].slice(0,3)}</span><small>${money(x.balance)}</small></div>`).join('')}</div></div>`}
+    </section>
+    <section class="account-detail-section"><div class="account-section-heading"><h2>Recent activity</h2></div>
+      ${activity.length?`<div class="account-record-list">${activity.map(x=>`<div class="account-record"><span class="wallet-nav-icon ${x.kind==='transfer'?'transfer-icon':''}">${uiIcon(x.kind==='transfer'?'transfer':x.kind==='adjustment'?'reconcile':x.kind==='savings'?'lock':x.amount>=0?'down':'up')}</span><span class="account-record-text"><strong>${esc(x.label)}</strong><small>${dateText(x.date)}</small></span><span class="account-record-amount ${x.amount>=0?'income-text':'expense-text'}">${privateAmounts||x.amount===0?'':x.amount>0?'+':'−'}${money(Math.abs(x.amount))}</span></div>`).join('')}</div>`:'<div class="account-detail-empty">No account activity yet.</div>'}
+    </section>`);
+}
+function accountManage(){
+  const a=selectedWallet();
+  if(!a){state.page='accounts';return accounts();}
+  return layout(`${accountDetailHeader('Manage account')}${accountSummary(a)}
+    <section class="account-detail-section"><div class="account-section-heading"><h2>Account details</h2></div><div class="account-facts"><div><span>Account type</span><strong>${esc(a.type||'Other')}</strong></div><div><span>Opening balance</span><strong>${money(a.openingBalance)}</strong></div></div></section>
+    <section class="account-detail-section"><div class="account-section-heading"><h2>Actions</h2></div><div class="wallet-nav-group">
+      ${walletNavigationRow('edit','Edit account',`data-edit-account="${esc(a.id)}"`)}
+      ${walletNavigationRow('reconcile','Reconcile balance',`data-reconcile="${esc(a.id)}"`)}
+      ${walletNavigationRow('trash','Delete account',`data-delete-account="${esc(a.id)}"`,{danger:true,chevron:false})}
+    </div></section>`);
+}
+function transferHistory(){
+  const transfers=[...state.data.transfers].sort(newestFirst);
+  return layout(`${accountDetailHeader('Transfer history',`<button class="btn account-header-action" data-action="addTransfer" ${state.data.accounts.length<2?'disabled':''}>${uiIcon('plus')} Transfer</button>`)}
+    ${transfers.length?`<div class="account-record-list ledger-record-list">${transfers.map(t=>`<article class="ledger-record"><div class="account-record"><span class="wallet-nav-icon transfer-icon">${uiIcon('transfer')}</span><span class="account-record-text"><strong>${esc(accountName(t.fromAccountId))} → ${esc(accountName(t.toAccountId))}</strong><small>${dateText(t.date)}${t.note?' · '+esc(t.note):''}</small></span><strong class="account-record-amount">${money(t.amount)}</strong></div><div class="ledger-record-actions"><button class="account-text-button" data-edit-transfer="${esc(t.id)}">${uiIcon('edit')} Edit</button><button class="account-text-button" data-delete-transfer="${esc(t.id)}">${uiIcon('trash')} Delete</button></div></article>`).join('')}</div>`:'<div class="account-detail-empty">No transfers yet.</div>'}`);
+}
+function reconciliationHistory(){
+  const entries=[...state.data.adjustments].sort(newestFirst);
+  return layout(`${accountDetailHeader('Reconciliation history')}
+    ${entries.length?`<div class="account-record-list ledger-record-list">${entries.map(x=>`<article class="ledger-record"><div class="account-record"><span class="wallet-nav-icon">${uiIcon('reconcile')}</span><span class="account-record-text"><strong>${esc(accountName(x.accountId))}</strong><small>${dateText(x.date)}${x.note?' · '+esc(x.note):''}</small></span><strong class="account-record-amount ${x.amount>=0?'income-text':'expense-text'}">${privateAmounts||x.amount<=0?'':'+'}${money(x.amount)}</strong></div><div class="reconciliation-facts"><div><span>Recorded balance</span><strong>${money(x.calculated)}</strong></div><div><span>Actual balance</span><strong>${money(x.actual)}</strong></div></div><div class="ledger-record-actions"><button class="account-text-button" data-delete-adjustment="${esc(x.id)}">${uiIcon('trash')} Delete</button></div></article>`).join('')}</div>`:'<div class="account-detail-empty">No reconciliations yet.</div>'}`);
 }
 function settings(){
   const expenseCats=state.data.categories.filter(c=>c.type==='expense');
@@ -533,7 +581,7 @@ function goalsCard(){const active=goalRecords().filter(g=>!g.archived);return `<
 function goals(){return layout(`<div class="page-head"><div><h1>Savings goals</h1><details><summary>Savings rules</summary><p>Contributions and withdrawals are not income or expenses. Verify the location of older linked savings before moving them.</p></details></div><button class="btn" data-new-goal>Add goal</button></div>${goalRecords().map(g=>{const p=goalProgress(g);return `<section class="card" style="margin-top:12px"><div class="section-title"><h2>${esc(g.name)}</h2><span>${g.archived?'Archived':!privateAmounts&&p.complete?'Complete':'Active'}</span></div>${meter('Saved',p.saved,g.target,'saved')}<p>Remaining: ${money(p.remaining)}${g.deadline?' · Deadline: '+dateText(g.deadline):''}</p><div class="chips"><button class="chip" data-edit-goal="${esc(g.id)}">Edit</button><button class="chip" data-archive-goal="${esc(g.id)}">${g.archived?'Reopen':'Archive'}</button>${g.archived?'':`<button class="chip" data-move-goal="${esc(g.id)}">Contribution / withdrawal</button>`}</div><details><summary>History (${g.movements.length})</summary>${g.movements.slice().reverse().map(m=>`<div class="statline"><span>${dateText(m.date)} · ${m.accountId?esc(accountName(m.accountId))+' · '+(m.mode==='transfer'?'Transfer: '+esc(accountName(m.savingsAccountId)):m.mode==='reserve'?'Reserved':'Envelope — verify location'):"Legacy: not funded"}</span><strong>${money(m.amount)}</strong><button class="chip" data-edit-movement="${g.id}" data-movement-index="${g.movements.indexOf(m)}">${m.accountId?"Edit":"Assign account"}</button><button class="chip" data-delete-movement="${g.id}" data-movement-index="${g.movements.indexOf(m)}">Delete</button></div>`).join('')}</details></section>`;}).join('')}`);}
 function insightNav(){return `<nav class="insight-nav" aria-label="Insights views"><button class="tab ${state.page==='compare'?'active':''}" data-page="compare">Compare</button><button class="tab ${state.page==='analytics'?'active':''}" data-page="analytics">Trends</button><button class="tab ${state.page==='spending'?'active':''}" data-page="spending">Spending</button></nav>`;}
 function more(){const groups=[['Financial planning',[['plan','Budgets','Monthly spending limits'],['goals','Savings goals','Targets and contributions'],['recurring','Recurring payments','Scheduled income and bills'],['loans','Loans','Money lent and repayments']]],['Management',[['categories','Categories','Income and expense categories'],['templates','Transaction templates','Quick reusable entries'],['backup','Backup & recovery','Export, restore and merge'],['settings','Settings','Appearance and local data']]]];return layout(`<div class="page-head"><div><h1>More</h1></div></div>${groups.map(([heading,items])=>`<section class="card more-group"><h2>${heading}</h2>${items.map(([page,title,desc])=>`<button class="menu-row" data-page="${page}"><span><strong>${title}</strong></span><span aria-hidden="true">›</span></button>`).join('')}</section>`).join('')}`);}
-function pageHTML(){ return ({more,categories:settings,templates:settings,backup:settings,dashboard,transactions,loans,compare,accounts,settings,plan,goals,recurring,analytics,spending}[state.page]||dashboard)(); }
+function pageHTML(){ return ({more,categories:settings,templates:settings,backup:settings,dashboard,transactions,loans,compare,accounts,accountHistory,accountManage,transferHistory,reconciliationHistory,settings,plan,goals,recurring,analytics,spending}[state.page]||dashboard)(); }
 
 function dateFields(prefix,d=currentEthiopianDate()){
   return `<div class="field"><label>Year (E.C.)</label><input id="${prefix}Year" type="number" inputmode="numeric" value="${d.year}" min="1900" max="2300"></div><div class="field"><label>Month</label><select id="${prefix}Month">${MONTHS.map((m,i)=>`<option value="${i+1}" ${d.month===i+1?'selected':''}>${m} (${MONTHS_EN[i]})</option>`).join('')}</select></div><div class="field"><label>Day</label><input id="${prefix}Day" type="number" inputmode="numeric" value="${d.day}" min="1" max="30"></div>`;
@@ -724,7 +772,6 @@ async function render(){
   const offset=samePage&&!motionDirection?prior.scrollTop:0;
   const homeScroll=samePage?prior.querySelector('.home-wallet-scroll')?.scrollLeft:undefined;
   const backScroll=samePage?prior.querySelector('.wallet-back-stack')?.scrollTop:undefined;
-  const manageOpen=samePage&&prior.querySelector('[data-wallet-manage]')?.open;
   const oldWallets=new Map();
   if(samePage&&walletMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
     prior.querySelectorAll('[data-wallet-id]').forEach(el=>oldWallets.set(el.dataset.walletId,el.getBoundingClientRect()));
@@ -737,7 +784,6 @@ async function render(){
   if(homeRail&&homeScroll!==undefined)homeRail.scrollLeft=homeScroll;
   const backRail=document.querySelector('.wallet-back-stack');
   if(backRail&&backScroll!==undefined)backRail.scrollTop=backScroll;
-  if(manageOpen&&!walletMotion)document.querySelector('[data-wallet-manage]')?.setAttribute('open','');
   if(walletMotion){
     for(const el of document.querySelectorAll('[data-wallet-id]')){
       const from=oldWallets.get(el.dataset.walletId),to=el.getBoundingClientRect();
@@ -779,11 +825,10 @@ function bind(){
     const delta=(y-state.reportYear)*12+m-state.reportMonth;
     state.reportYear=y;state.reportMonth=m;spendingPick=null;motionDirection=Math.sign(delta);render();
   });
-  document.querySelectorAll('[data-home-wallet]').forEach(b=>b.onclick=()=>{state.walletSelectedId=b.dataset.homeWallet;state.accountHistoryId=null;state.page='accounts';render();});
+  document.querySelectorAll('[data-home-wallet]').forEach(b=>b.onclick=()=>{state.walletSelectedId=b.dataset.homeWallet;state.page='accounts';render();});
   document.querySelectorAll('[data-wallet-select]').forEach(b=>b.onclick=()=>{
     if(state.walletSelectedId===b.dataset.walletSelect)return;
     state.walletSelectedId=b.dataset.walletSelect;
-    if(state.accountHistoryId)state.accountHistoryId=state.walletSelectedId;
     walletMotion=true;render();
   });
   const rail=document.querySelector('.home-wallet-scroll');
@@ -832,7 +877,12 @@ function bind(){
     if(!await ask(`Convert ${group} to a parent category? Existing subtrees are retained.`, 'Convert'))return;
     try{await takeSnapshot('Before category group conversion');const changes=groupConversion(state.data.categories,group,id('cat'));const conn=await openDB();await new Promise((resolve,reject)=>{const tx=conn.transaction('categories','readwrite');tx.oncomplete=()=>{conn.close();resolve();};tx.onabort=()=>{conn.close();reject(tx.error);};changes.forEach(c=>tx.objectStore('categories').put(c));});toast('Category group converted');}catch(err){tell(err.message||'Conversion failed');}
   });
-  document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{state.page=b.dataset.page;state.modal=null;window.scrollTo(0,0);render();});
+  document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{
+    const next=b.dataset.page;
+    if(next==='accountHistory'&&state.page!==next)state.walletHistoryYear=state.reportYear;
+    state.page=next;state.modal=null;window.scrollTo(0,0);render();
+  });
+  document.querySelectorAll('[data-history-year]').forEach(b=>b.onclick=()=>{state.walletHistoryYear=Math.max(1,(state.walletHistoryYear??state.reportYear)+Number(b.dataset.historyYear));render();});
   document.querySelectorAll('[data-breakdown]').forEach(b=>b.onclick=()=>{state.modal={type:'breakdown',breakdownType:b.dataset.breakdown};render();});
   document.querySelectorAll('[data-trend-bar]').forEach(b=>b.onclick=()=>{
     const wasActive=b.classList.contains('active');
@@ -902,8 +952,6 @@ function bind(){
   document.querySelectorAll('[data-repay-loan]').forEach(b=>b.onclick=()=>{state.modal={type:'repay',loanId:b.dataset.repayLoan};render();});
   document.querySelectorAll('[data-edit-repayment]').forEach(b=>b.onclick=()=>{state.modal={type:'repay',loanId:b.dataset.loanId,repaymentId:b.dataset.editRepayment};render();});
   document.querySelectorAll('[data-delete-repayment]').forEach(b=>b.onclick=async()=>{if(!await ask('Delete this repayment?'))return;const l=state.data.loans.find(x=>x.id===b.dataset.loanId);const gone=(l.repayments||[]).find(r=>r.id===b.dataset.deleteRepayment);l.repayments=(l.repayments||[]).filter(r=>r!==gone);try{await db.put('loans',l);}catch(e){await render();return tell(e.message);}await render();offerUndo('Repayment deleted',async()=>{const now=(await db.all('loans')).find(x=>x.id===l.id);if(!now||!accountObj(gone.accountId)||loanOutstanding(now)+0.000001<Number(gone.amount))throw new Error('Cannot undo: the loan or account has changed.');now.repayments=[...(now.repayments||[]),gone];await db.put('loans',now);});});
-  document.querySelectorAll('[data-account-history]').forEach(b=>b.onclick=()=>{state.accountHistoryId=state.accountHistoryId===b.dataset.accountHistory?null:b.dataset.accountHistory;render();});
-  document.querySelectorAll('[data-close-account-history]').forEach(b=>b.onclick=()=>{state.accountHistoryId=null;render();});
   document.querySelectorAll('[data-restore-snapshot]').forEach(b=>b.onclick=async()=>{const snap=state.data.snapshots.find(x=>x.id===Number(b.dataset.restoreSnapshot));if(!snap||!await ask('Replace current data with this snapshot? Your current data is saved as a new snapshot first.','Restore'))return;try{await takeSnapshot('Before restoring a snapshot');await restoreAll(snap.data);toast('Snapshot restored');}catch(err){tell('Restore failed. Your data was not changed. '+(err?.message||''));}});
   document.querySelector('#budgetForm')?.addEventListener('submit',async e=>{e.preventDefault();const limits={};document.querySelectorAll('[data-limit]').forEach(i=>{if(Number(i.value)>0)limits[i.dataset.limit]=Number(i.value);});await db.put('settings',{id:budgetId(state.reportYear,state.reportMonth),total:Number(document.querySelector('#budgetTotal').value)||null,limits});toast('Budget saved');});
   document.querySelector('[data-copy-budget]')?.addEventListener('click',async()=>{let y=state.reportYear,m=state.reportMonth-1;if(!m){m=12;y--;}const prev=findBudget(y,m);if(!prev)return tell('The previous month has no budget.');if(findBudget(state.reportYear,state.reportMonth)&&!await ask('Replace this month’s budget with last month’s?','Replace'))return;await db.put('settings',{...prev,id:budgetId(state.reportYear,state.reportMonth)});toast('Budget copied');});
@@ -912,7 +960,7 @@ function bind(){
   document.querySelector('#reconcileForm')?.addEventListener('submit',async e=>{e.preventDefault();const input=document.querySelector('#recActual');const calculated=Number(input.dataset.calculated),actual=Number(input.value),accountId=state.modal.accountId;try{await db.put('adjustments',{id:id('adj'),accountId,date:currentEthiopianDate(),calculated,actual,amount:toCents(actual-calculated),note:document.querySelector('#recNote').value.trim()});state.modal=null;toast('Account reconciled');}catch(e){tell(e.message);}});
   document.querySelectorAll('[data-delete-adjustment]').forEach(b=>b.onclick=async()=>{if(await ask('Delete this reconciliation? The account balance will change back.')){await removeWithUndo('adjustments',b.dataset.deleteAdjustment,'Reconciliation deleted');}});
   document.querySelectorAll('[data-edit-account]').forEach(b=>b.onclick=()=>{state.modal={type:'account',accountId:b.dataset.editAccount};render();});
-  document.querySelectorAll('[data-delete-account]').forEach(b=>b.onclick=async()=>{const aid=b.dataset.deleteAccount;if(recurringRecords().some(r=>r.accountId===aid))return tell('Account is used by a recurring schedule.');if(state.data.accounts.length<=1){tell('Keep at least one account so transactions and loans always have somewhere to be recorded.');return;}const u=accountUsage(aid);if(accountUsageTotal(u)>0){const used=Object.entries(u).filter(([,n])=>n).map(([k,n])=>`${n} ${k}`).join(', ');tell(`This account is still used by ${used}. Move or delete those records first, then delete the account.`);return;}const a=accountObj(aid);if(await ask(`Delete ${a?.name||'this account'}?`)){await db.del('accounts',aid);const prefs=await getPrefs();if(prefs.lastAccountId===aid){prefs.lastAccountId=null;await savePrefs(prefs);}toast('Account deleted');}});
+  document.querySelectorAll('[data-delete-account]').forEach(b=>b.onclick=async()=>{const aid=b.dataset.deleteAccount;if(recurringRecords().some(r=>r.accountId===aid))return tell('Account is used by a recurring schedule.');if(state.data.accounts.length<=1){tell('Keep at least one account so transactions and loans always have somewhere to be recorded.');return;}const u=accountUsage(aid);if(accountUsageTotal(u)>0){const used=Object.entries(u).filter(([,n])=>n).map(([k,n])=>`${n} ${k}`).join(', ');tell(`This account is still used by ${used}. Move or delete those records first, then delete the account.`);return;}const a=accountObj(aid);if(await ask(`Delete ${a?.name||'this account'}?`)){await db.del('accounts',aid);const prefs=await getPrefs();if(prefs.lastAccountId===aid){prefs.lastAccountId=null;await savePrefs(prefs);}if(state.walletSelectedId===aid)state.walletSelectedId=null;if(state.page==='accountManage')state.page='accounts';toast('Account deleted');}});
   document.querySelectorAll('[data-edit-transfer]').forEach(b=>b.onclick=()=>{state.modal={type:'transfer',transferId:b.dataset.editTransfer};render();});
   document.querySelectorAll('[data-delete-transfer]').forEach(b=>b.onclick=async()=>{if(await ask('Delete this transfer?')){await removeWithUndo('transfers',b.dataset.deleteTransfer,'Transfer deleted');}});
   document.querySelectorAll('[data-log-template]').forEach(b=>b.onclick=()=>{ const t=state.data.templates.find(x=>x.id===b.dataset.logTemplate); state.modal={type:'tx', values:{type:t.type,amount:t.amount||'',categoryId:t.categoryId,accountId:t.accountId,note:t.note||'',date:currentEthiopianDate()}}; render(); });
