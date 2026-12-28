@@ -23,16 +23,16 @@ function applyTheme(theme,persist=true){
   document.documentElement.dataset.theme=next;
   document.documentElement.style.colorScheme=next;
   const meta=document.querySelector('meta[name="theme-color"]');
-  if(meta) meta.setAttribute('content',next==='dark'?'#181a17':'#f4f5f9');
+  if(meta) meta.setAttribute('content',next==='dark'?'#101116':'#f4f5f9');
   if(persist){ try{ localStorage.setItem(THEME_KEY,next); }catch{} }
 }
 function toggleTheme(){ applyTheme(currentTheme()==='dark'?'light':'dark'); }
 
 const $app = document.querySelector('#app');
-const state = { page:'dashboard', reportYear:null, reportMonth:null, modal:null, data:null, toast:null, compareA:1, compareB:2, compareSelectedMonth:null, compareMetric:'income-expense', accountHistoryId:null, txFilter:{sort:'newest',scope:'month',q:'',type:'all',accountId:'all',categoryId:'all'} };
+const state = { page:'dashboard', reportYear:null, reportMonth:null, modal:null, data:null, toast:null, compareA:1, compareB:2, compareSelectedMonth:null, compareMetric:'income-expense', accountHistoryId:null, walletSelectedId:null, txFilter:{sort:'newest',scope:'month',q:'',type:'all',accountId:'all',categoryId:'all'} };
 
 function id(prefix='id'){ return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,8)}`; }
-let privateAmounts=true, spendingPick=null, motionDirection=0, compareYearB=null, homeAccounts=false, trendScale="month", trendPick=0;
+let privateAmounts=true, spendingPick=null, motionDirection=0, compareYearB=null, trendScale="month", trendPick=0;
 function money(n=0){ if(privateAmounts)return "•••••• ETB"; return `${Number(n).toLocaleString(undefined,{maximumFractionDigits:2})} ETB`; }
 function esc(v=''){ return String(v).replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c])); }
 function isGregLeap(y){ return (y%4===0 && y%100!==0)||y%400===0; }
@@ -258,6 +258,7 @@ function changeMonth(delta){
 function toast(msg){ state.toast=msg; render(); setTimeout(()=>{state.toast=null;document.querySelector('.toast')?.remove();},1800); }
 
 const uiPaths={rise:'M3 18l7-7 4 4 7-9 M14 6h7v7',fall:'M3 6l7 7 4-4 7 9 M14 18h7v-7',netFlow:'M4 8h16M4 16h16',home:'M3 10l9-7 9 7v10H5V10 M9 20v-7h6v7',entries:'M6 3h12v18H6z M9 7h6 M9 11h6 M9 15h4',wallet:'M3 6h18v14H3z M15 11h6v5h-6z',chart:'M12 3v9h9 A9 9 0 1 1 12 3z M15 2v7h7 A9 9 0 0 0 15 2z',menu:'M4 6h16 M4 12h16 M4 18h16',eye:'M2 12q10-14 20 0-10 14-20 0 M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6',off:'M3 3l18 18 M10 5q7-2 12 7l-3 4 M6 6l-4 6q5 9 14 6',sun:'M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2',moon:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11',next:'M9 5l7 7-7 7',back:'M19 12H5l6-6 M5 12l6 6',plus:'M12 5v14 M5 12h14',transfer:'M3 7h17l-4-4 M20 17H3l4 4'};
+Object.assign(uiPaths,{bank:'M3 9l9-6 9 6H3 M5 11v7 M10 11v7 M14 11v7 M19 11v7 M3 21h18',cash:'M3 6h18v12H3z M9 12a3 3 0 1 0 6 0 3 3 0 1 0 -6 0 M6 12h.01 M18 12h.01',phone:'M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2',leaf:'M4 20C8 14 15 9 20 4 M5 16C-1 7 11 4 21 3c1 11-5 19-16 13',lock:'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4 M12 15v2',down:'M12 4v16 M5 13l7 7 7-7',up:'M12 20V4 M5 11l7-7 7 7',calendar:'M4 6h16v15H4z M8 3v6 M16 3v6 M4 11h16 M8 15h3 M13 15h3',chevronDown:'M6 9l6 6 6-6',chevronLeft:'M15 5l-7 7 7 7',bag:'M5 8h14l1 13H4z M8 9V6a4 4 0 0 1 8 0v3',car:'M5 9l2-5h10l2 5 M4 10h16l1 8H3z M5 18v3 M19 18v3 M6 14h2 M16 14h2',food:'M5 3v8 M8 3v8 M11 3v8 M5 8q3 5 6 0 M8 11v10 M18 3q-4 4-4 10h4v8',briefcase:'M3 7h18v13H3z M8 7V4h8v3 M3 12h18 M10 12v2h4v-2',settings:'M4 7h16 M4 17h16 M8 4v6 M16 14v6'});
 function uiIcon(name){return `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${uiPaths[name]}"/></svg>`;}
 function layout(content){
   const nav=[['dashboard','home','Home'],['transactions','entries','Entries'],['accounts','wallet','Accounts'],['compare','chart','Insights'],['more','menu','More']];
@@ -289,26 +290,66 @@ function spending(){
  const selected=cats.find(x=>x[0]===spendingPick), info=financialInsights(state.reportYear,state.reportMonth);
  return layout(`<div class="page-head"><div><h1>Spending</h1></div>${monthSwitcher()}</div><section class="card"><div class="spend-ring">${privateAmounts?'<p>Financial data hidden</p>':`<svg viewBox="0 0 220 220" aria-label="Positive expense categories">${positive.map(([id,v],i)=>{const share=v/total*100,o=offset;offset+=share;return `<circle cx="110" cy="110" r="88" pathLength="100" fill="none" stroke="${colors[i%colors.length]}" data-spend-pick="${esc(id)}" role="button" tabindex="0" aria-label="${esc(categoryName(id))}" stroke-linecap="round" stroke-width="${selected?.[0]===id?24:19}" stroke-dasharray="${Math.max(0,share-Math.min(4,share*.5))} ${100-Math.max(0,share-Math.min(4,share*.5))}" stroke-dashoffset="${-o}" transform="rotate(-90 110 110)" opacity="${!selected||selected[0]===id?1:.25}"/>`;}).join('')}</svg>`}<div class="ring-center"><small>${selected?categoryLabel(selected[0]):'Net expenses'}</small><strong data-ring-value="${privateAmounts?'':selected?selected[1]:t.expense}">${money(selected?selected[1]:t.expense)}</strong></div></div><p class="muted">Excludes savings movements.</p>${cats.map(([id,v],i)=>`<button class="menu-row ${selected?.[0]===id?'selected-category':''}" data-spend-pick="${esc(id)}" aria-pressed="${selected?.[0]===id}"><span>${categoryLabel(id)}</span><strong>${money(v)}</strong></button>`).join('')}<button class="btn secondary" data-spend-history>View ${selected?'category':'monthly'} entries</button></section>${budgetCard()}<section class="card"><h2>Monthly context</h2><div class="statline"><span>Net savings this month</span><strong>${money(t.saved)}</strong></div><div class="statline"><span>Change from previous month</span><strong>${money(t.expense-info.prev.expense)}</strong></div><div class="statline"><span>Highest spending</span><strong>${info.biggest?categoryLabel(info.biggest[0])+' · '+money(info.biggest[1]):'None'}</strong></div></section>${goalsCard()}`);
 }
+// The same account identity and artwork are used in both wallet views.
+function walletIdentity(a){
+  const name=String(a.name||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  if(name==='cbe'||name.includes('commercialbankofethiopia'))return {tone:'cbe',icon:'bank',rank:0};
+  if(name==='cash')return {tone:'cash',icon:'cash',rank:1};
+  if(name==='telebirr')return {tone:'telebirr',icon:'phone',rank:2};
+  if(name==='boa'||name.includes('bankofabyssinia'))return {tone:'boa',icon:'leaf',rank:3};
+  const hash=Array.from(String(a.id)).reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0);
+  return {tone:['rose','gold','sky','sage','lilac','slate'][hash%6],icon:({Cash:'cash',Wallet:'phone',Checking:'bank',Savings:'bank'})[a.type]||'wallet',rank:4};
+}
+function walletAccounts(){return [...state.data.accounts].sort((a,b)=>walletIdentity(a).rank-walletIdentity(b).rank||String(a.name).localeCompare(String(b.name)));}
+function financialAmount(n){return `<span class="amount-number">${privateAmounts?'••••••':esc(Number(n).toLocaleString(undefined,{maximumFractionDigits:2}))}</span><span class="amount-unit">ETB</span>`;}
+function walletReserved(a){
+  const value=reservedSavings(state.data.settings,a.id);
+  return value>0?`<span class="wallet-reserved">${uiIcon('lock')} <span>Reserved ${money(value)}</span></span>`:'';
+}
+function walletCard(a,mode,index=0){
+  const {tone,icon}=walletIdentity(a), compact=mode==='peek', home=mode==='home', selected=mode==='front';
+  return `<button type="button" class="art-wallet art-${tone} wallet-${mode}" ${home?'data-home-wallet':'data-wallet-select'}="${esc(a.id)}" ${home?'':`data-wallet-id="${esc(a.id)}" aria-pressed="${selected}" style="--stack-inset:${Math.min(index,3)*5}px"`} aria-label="${esc(a.name)}: ${money(accountBalance(a.id))}${home?' · View account':''}">
+    <span class="wallet-art" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="art-wallet-head">${uiIcon(icon)}<span>${esc(a.name)}</span></span>
+    <span class="art-wallet-value">${financialAmount(accountBalance(a.id))}</span>
+    ${compact?'':walletReserved(a)}
+  </button>`;
+}
+function homeMonthSwitcher(){
+  const years=[state.reportYear-1,state.reportYear,state.reportYear+1].filter(y=>y>0);
+  return `<div class="month-switcher home-month-switcher"><button class="icon-btn" data-action="prevMonth" aria-label="Previous month">${uiIcon('chevronLeft')}</button><div class="month-select-wrap"><select id="homeMonth" aria-label="Select reporting month">${years.map(y=>`<optgroup label="${y} E.C.">${MONTHS.slice(0,12).map((m,i)=>`<option value="${y}-${i+1}" ${y===state.reportYear&&i+1===state.reportMonth?'selected':''}>${m} ${y}${i===11?' + ጳጉሜ':''}</option>`).join('')}</optgroup>`).join('')}</select>${uiIcon('chevronDown')}</div><button class="icon-btn" data-action="nextMonth" aria-label="Next month">${uiIcon('next')}</button></div>`;
+}
+function homeTxIcon(tx){
+  const name=categoryName(tx.categoryId).toLowerCase();
+  if(tx.type==='income')return ['briefcase','income'];
+  if(/transport|fuel|car|bus|taxi/.test(name))return ['car','transport'];
+  if(/lunch|food|restaurant|dinner|breakfast|coffee/.test(name))return ['food','food'];
+  if(/shopping|clothes|personal|market/.test(name))return ['bag','shopping'];
+  return ['entries','other'];
+}
+function homeSectionTitle(title,page){return `<div class="home-section-title"><h2>${title}</h2>${page?`<button class="home-view-all" ${page==='transactions'?'data-home-view-entries':'data-page="'+page+'"'}>View all ${uiIcon('next')}</button>`:''}</div>`;}
 function dashboard(){
-  const t=currentMonthData();
-
-  const recent=t.tx.filter(t=>!t.goalId).sort(newestFirst).slice(0,6);
-  const cat=categoryExpenseTotals(state.reportYear,state.reportMonth);
-  const cats=Object.entries(cat).sort((a,b)=>b[1]-a[1]);
-  const totalBalance=totalAccountBalance()-reservedSavings(state.data.settings);
-  return layout(`<div class="page-head"><div><h1>Home</h1></div>${monthSwitcher()}</div>
-    <section class="card balance-hero">
-      <div><div class="eyebrow">Available to spend</div><div class="balance-hero-value">${money(totalBalance)}</div><div class="row-sub balance-meta"><div><span>Cash assets</span><strong>${money(totalAccountBalance()+goalRecords().reduce((n,g)=>n+fundedSavings(g),0))}</strong></div><div><span>Saved this month</span><strong>${money(t.saved)}</strong></div></div></div>
-      <button class="btn secondary small" data-page="accounts">View accounts</button>
+  const t=currentMonthData(), recent=t.tx.filter(t=>!t.goalId).sort(newestFirst).slice(0,6);
+  const totalBalance=totalAccountBalance()-reservedSavings(state.data.settings), accounts=walletAccounts();
+  return layout(`<div class="page-head home-page-head"><h1>Home</h1></div>
+    ${homeMonthSwitcher()}
+    <section class="home-balance">
+      <div class="home-balance-art" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="home-balance-top"><div class="home-balance-label">Available to spend <span class="balance-period">· All dates</span></div><div class="home-balance-value">${financialAmount(totalBalance)}</div>
+        <div class="balance-net ${privateAmounts?'masked':t.net<0?'negative':''}" aria-label="Selected month net">${uiIcon(privateAmounts?'netFlow':t.net<0?'fall':'rise')}<span>${privateAmounts?'':t.net>=0?'+':'−'}${money(Math.abs(t.net))}</span></div></div>
+      <div class="home-balance-flow">
+        ${[['income','Income','down',t.income],['expense','Expenses','up',t.expense]].map(([type,label,icon,value])=>`<button class="home-flow-item ${type}" data-breakdown="${type}" aria-label="Show ${label.toLowerCase()} breakdown"><span class="flow-icon">${uiIcon(icon)}</span><span class="flow-text"><strong>${financialAmount(value)}</strong><small>${label}</small></span></button>`).join('')}
+      </div>
     </section>
-    <div class="grid kpis dashboard-kpis">
-      <button type="button" class="card kpi income kpi-action" data-breakdown="income" aria-label="Show income breakdown"><div class="kpi-label">${uiIcon('rise')} Income <span class="kpi-open-hint">View breakdown ›</span></div><div class="kpi-value">${money(t.income)}</div></button>
-      <button type="button" class="card kpi expense kpi-action" data-breakdown="expense" aria-label="Show expense breakdown"><div class="kpi-label">${uiIcon('fall')} Expenses <span class="kpi-open-hint">View breakdown ›</span></div><div class="kpi-value">${money(t.expense)}</div></button>
-      <div class="card kpi net"><div class="kpi-label">${uiIcon('netFlow')} Net</div><div class="kpi-value ${t.net>=0?'good':'bad'}">${money(t.net)}</div></div>
-    </div>
-    <div class="home-actions"><button class="btn" data-action="addTx">＋ Expense</button><button class="btn secondary" data-action="addIncome">＋ Income</button><button class="btn secondary" data-action="addTransfer">⇄ Transfer</button><button class="btn secondary" data-page="more">Plan & manage</button></div>
-    <section class="card"><div class="section-title"><h2>Your accounts</h2><button class="chip" data-home-accounts>${homeAccounts?"Collapse":"Show all"}</button></div>${homeAccounts?state.data.accounts.map(a=>`<div class="home-wallet">${uiIcon('wallet')}<span>${esc(a.name)}</span><strong>${money(accountBalance(a.id))}</strong></div>`).join(""):`<button class="home-wallet manage-wallet" data-page="accounts">${uiIcon('wallet')} Manage accounts ${uiIcon('next')}</button>`}</section><div class="grid dashboard-grid" style="margin-top:12px"><section class="card"><div class="section-title"><h2>Recent transactions</h2><button class="btn secondary small" data-page="transactions">View all</button></div>${recent.length?`<div class="list">${recent.map(tx=>`<div class="row"><div><div class="row-title">${allocations(tx).map(s=>categoryLabel(s.categoryId)+(tx.splits?.length?` (${money(s.amount)})`:``)).join(" · ")}</div><div class="row-sub">${(tx.tags||[]).length?esc(tx.tags.join(", "))+" · ":""}${dateText(tx.date)} · ${accountLabel(tx.accountId)}${tx.note?` · ${esc(tx.note)}`:''}</div></div><div class="amount ${tx.type==='income'?'income-text':'expense-text'}">${privateAmounts?'':tx.type==='income'||tx.amount<0?'+':'-'}${money(Math.abs(tx.amount))}</div></div>`).join('')}</div>`:'<div class="empty">No transactions this month. 🌱</div>'}</section>
-</div>`);
+    <section class="home-section">${homeSectionTitle('Accounts','accounts')}
+      ${accounts.length?`<div class="home-wallet-scroll" aria-label="Accounts" tabindex="0">${accounts.map(a=>walletCard(a,'home')).join('')}</div><div class="wallet-dots" aria-label="Account card position">${accounts.map((a,i)=>`<button class="wallet-dot ${i===0?'active':''}" data-wallet-dot="${i}" aria-label="Scroll to ${esc(a.name)}" aria-current="${i===0}"><span></span></button>`).join('')}</div>`:'<div class="empty">No accounts yet.</div>'}
+    </section>
+    <section class="home-section">${homeSectionTitle('Quick actions')}<div class="home-quick-actions">
+      ${[['expense','Expense','plus','data-action="addTx"'],['income','Income','plus','data-action="addIncome"'],['transfer','Transfer','transfer','data-action="addTransfer"'],['plan','Plan','calendar','data-page="plan"']].map(([tone,label,icon,attr])=>`<button class="home-quick ${tone}" ${attr}><span>${uiIcon(icon)}</span>${label}</button>`).join('')}
+    </div></section>
+    <section class="home-section">${homeSectionTitle('Recent transactions','transactions')}
+      ${recent.length?`<div class="home-recent-list">${recent.map(tx=>{const [icon,tone]=homeTxIcon(tx);return `<button class="home-recent-row" data-home-tx="${esc(tx.id)}"><span class="recent-icon ${tone}">${uiIcon(icon)}</span><span class="recent-text"><strong>${allocations(tx).map(s=>esc(categoryName(s.categoryId))+(tx.splits?.length?` (${money(s.amount)})`:'')).join(' · ')}</strong><small>${dateText(tx.date)} · ${esc(accountName(tx.accountId))}${tx.note?' · '+esc(tx.note):''}</small></span><span class="recent-amount ${tx.type==='income'?'income-text':'expense-text'}">${privateAmounts?'':tx.type==='income'||tx.amount<0?'+':'−'}${financialAmount(Math.abs(tx.amount))}</span>${uiIcon('next')}</button>`;}).join('')}</div>`:'<div class="empty">No transactions this month.</div>'}
+    </section>`);
 }
 function txFilterMatches(tx){
   const f=state.txFilter;
@@ -418,18 +459,29 @@ function accountUsage(accountId){
 }
 function accountUsageTotal(u){ return Object.values(u).reduce((s,n)=>s+n,0); }
 function accounts(){
-  const transfers=[...state.data.transfers].sort(newestFirst);
-  const selected=state.accountHistoryId?state.data.accounts.find(a=>a.id===state.accountHistoryId):null;
-  const historyMonths=selected?yearTotals(state.reportYear).map(x=>({month:x.month,balance:accountBalanceAt(selected.id,state.reportYear,x.month)})):[];
-  const historyMax=selected?Math.max(1,...historyMonths.map(x=>Math.abs(x.balance))):1;
-  const activity=selected?accountActivity(selected.id).slice(0,10):[];
-  return layout(`<div class="page-head"><div><h1>Accounts</h1></div><div class="page-actions"><button class="btn secondary" data-action="addTransfer">⇄ Transfer</button><button class="btn" data-action="addAccount">＋ Account</button></div></div>
-    <section class="card account-total"><small>Actual account balances</small><div class="amount">${money(totalAccountBalance())}</div></section><div class="grid account-grid">${state.data.accounts.map((a,i)=>`<section class="wallet-card wallet-${i%3} ${selected?.id===a.id?'selected':''}"><button class="wallet-open" data-account-history="${esc(a.id)}" aria-expanded="${selected?.id===a.id}"><span class="wallet-heading">${uiIcon('wallet')} ${esc(a.name)} <span class="wallet-chevron">${uiIcon('next')}</span></span><span class="wallet-amount">${money(accountBalance(a.id))}</span><small>${esc(a.type)}</small></button>${selected?.id===a.id?`<div class="wallet-details"><small>Opening balance: ${money(a.openingBalance)}</small><div class="row-actions"><button class="chip" data-reconcile="${esc(a.id)}">Reconcile</button><button class="chip" data-edit-account="${esc(a.id)}">Edit</button><button class="chip" data-delete-account="${esc(a.id)}">Delete</button></div></div>`:''}</section>`).join('')}</div>
-    ${selected?`<section class="card account-history-card" style="margin-top:12px"><div class="section-title"><div><h2>${accEmoji(selected)} ${esc(selected.name)} balance history</h2><div class="row-sub">${state.reportYear} E.C. monthly closing balances</div></div><button class="chip" data-close-account-history>Close</button></div>
+  const accounts=walletAccounts(), selected=accounts.find(a=>a.id===state.walletSelectedId)||accounts[0];
+  state.walletSelectedId=selected?.id||null;
+  const back=accounts.filter(a=>a.id!==selected?.id).reverse(), transfers=[...state.data.transfers].sort(newestFirst);
+  const expanded=selected&&state.accountHistoryId===selected.id;
+  const historyMonths=expanded?yearTotals(state.reportYear).map(x=>({month:x.month,balance:accountBalanceAt(selected.id,state.reportYear,x.month)})):[];
+  const historyMax=Math.max(1,...historyMonths.map(x=>Math.abs(x.balance)));
+  const activity=expanded?accountActivity(selected.id).slice(0,10):[];
+  return layout(`<div class="page-head accounts-page-head"><h1>Accounts</h1></div>
+    <section class="wallet-total"><div>Total account balance</div><strong>${financialAmount(totalAccountBalance())}</strong></section>
+    ${selected?`<div class="wallet-stack" aria-label="Select an account">
+      ${back.length?`<div class="wallet-back-stack ${back.length>4?'wallet-scroll-stack':''}" ${back.length>4?'tabindex="0" aria-label="Scroll for more accounts"':''}>${back.map((a,i)=>walletCard(a,'peek',back.length-1-i)).join('')}</div>`:''}
+      ${walletCard(selected,'front')}
+    </div>`:''}
+    <div class="wallet-actions"><button class="btn" data-action="addAccount">${uiIcon('plus')} Add account</button><button class="btn secondary" data-action="addTransfer" ${accounts.length<2?'disabled':''}>${uiIcon('transfer')} Transfer</button></div>
+    ${selected?`<section class="wallet-activity"><h2>${esc(selected.name)} · Activity</h2>
+      <button class="wallet-activity-row" data-account-history="${esc(selected.id)}" aria-expanded="${!!expanded}">${uiIcon('entries')}<span>Account history</span>${uiIcon(expanded?'chevronDown':'next')}</button>
+      ${expanded?`<section class="card account-history-card"><div class="section-title"><div><h2>Balance history</h2><div class="row-sub">${state.reportYear} E.C. monthly closing balances</div></div></div>
       <div class="account-history-chart">${historyMonths.map(x=>`<div class="history-col"><div class="history-bar-wrap"><i class="${x.balance>=0?'positive':'negative'}" style="height:${Math.max(3,Math.abs(x.balance)/historyMax*100)}%"></i></div><span>${MONTHS_EN[x.month-1].slice(0,3)}</span><small>${money(x.balance)}</small></div>`).join('')}</div>
-      <div class="section-title history-activity-title"><h2>Recent account activity</h2></div>${activity.length?`<div class="list">${activity.map(x=>`<div class="row"><div><div class="row-title">${esc(x.label)}</div><div class="row-sub">${dateText(x.date)}</div></div><div class="amount ${x.amount>=0?'income-text':'expense-text'}">${x.amount>=0?'+':'-'}${money(Math.abs(x.amount))}</div></div>`).join('')}</div>`:'<div class="empty">No account activity yet.</div>'}</section>`:''}
-    ${state.data.adjustments.length?`<section class="card" style="margin-top:12px"><div class="section-title"><h2>⚖️ Reconciliation history</h2></div><div class="list">${[...state.data.adjustments].sort(newestFirst).map(x=>`<div class="row"><div><div class="row-title">${accountLabel(x.accountId)}</div><div class="row-sub">${dateText(x.date)} · app ${money(x.calculated)} → actual ${money(x.actual)}${x.note?` · ${esc(x.note)}`:''}</div></div><div class="row-end"><div class="amount">${x.amount>0?'+':''}${money(x.amount)}</div><div class="row-actions"><button class="chip" data-delete-adjustment="${x.id}" title="Delete">✕</button></div></div></div>`).join('')}</div></section>`:''}
-    <section class="card" style="margin-top:12px"><div class="section-title"><h2>⇄ Transfer history</h2><button class="btn small secondary" data-action="addTransfer">＋ Transfer</button></div>${transfers.length?`<div class="list">${transfers.map(t=>`<div class="row"><div><div class="row-title">${accountLabel(t.fromAccountId)} → ${accountLabel(t.toAccountId)}</div><div class="row-sub">${dateText(t.date)}${t.note?` · ${esc(t.note)}`:''}</div></div><div class="row-end"><div class="amount">${money(t.amount)}</div><div class="row-actions"><button class="chip" data-edit-transfer="${t.id}" title="Edit">✎</button><button class="chip" data-delete-transfer="${t.id}" title="Delete">✕</button></div></div></div>`).join('')}</div>`:'<div class="empty">No transfers yet.</div>'}</section>`);
+      <div class="section-title history-activity-title"><h2>Recent account activity</h2></div>${activity.length?`<div class="list">${activity.map(x=>`<div class="row"><div><div class="row-title">${esc(x.label)}</div><div class="row-sub">${dateText(x.date)}</div></div><div class="amount ${x.amount>=0?'income-text':'expense-text'}">${privateAmounts?'':x.amount>=0?'+':'−'}${money(Math.abs(x.amount))}</div></div>`).join('')}</div>`:'<div class="empty">No account activity yet.</div>'}</section>`:''}
+      <details class="wallet-secondary" data-wallet-manage><summary>Manage account</summary><div class="wallet-management"><small>Opening balance: ${money(selected.openingBalance)}</small><div class="row-actions"><button class="chip" data-reconcile="${esc(selected.id)}">Reconcile</button><button class="chip" data-edit-account="${esc(selected.id)}">Edit</button><button class="chip" data-delete-account="${esc(selected.id)}">Delete</button></div></div></details>
+    </section>`:''}
+    ${state.data.adjustments.length?`<details class="wallet-secondary"><summary>Reconciliation history</summary><div class="list">${[...state.data.adjustments].sort(newestFirst).map(x=>`<div class="row"><div><div class="row-title">${accountLabel(x.accountId)}</div><div class="row-sub">${dateText(x.date)} · app ${money(x.calculated)} → actual ${money(x.actual)}${x.note?` · ${esc(x.note)}`:''}</div></div><div class="row-end"><div class="amount">${x.amount>0?'+':''}${money(x.amount)}</div><div class="row-actions"><button class="chip" data-delete-adjustment="${x.id}" title="Delete">✕</button></div></div></div>`).join('')}</div></details>`:''}
+    <details class="wallet-secondary"><summary>Transfer history</summary>${transfers.length?`<div class="list">${transfers.map(t=>`<div class="row"><div><div class="row-title">${accountLabel(t.fromAccountId)} → ${accountLabel(t.toAccountId)}</div><div class="row-sub">${dateText(t.date)}${t.note?` · ${esc(t.note)}`:''}</div></div><div class="row-end"><div class="amount">${money(t.amount)}</div><div class="row-actions"><button class="chip" data-edit-transfer="${t.id}" title="Edit">✎</button><button class="chip" data-delete-transfer="${t.id}" title="Delete">✕</button></div></div></div>`).join('')}</div>`:'<div class="empty">No transfers yet.</div>'}</details>`); 
 }
 function settings(){
   const expenseCats=state.data.categories.filter(c=>c.type==='expense');
@@ -558,7 +610,7 @@ function modalHTML(){
   if(m.type==='repay') { const l=state.data.loans.find(x=>x.id===m.loanId); const r=m.repaymentId?(l.repayments||[]).find(x=>x.id===m.repaymentId):null; const maxAmount=loanOutstanding(l)+(r?Number(r.amount):0); return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${r?'✎ Edit repayment':`💵 Repayment from ${esc(l.person)}`}</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><form id="repayForm"><div class="notice">Available principal: <strong>${money(maxAmount)}</strong>. Principal repayments are not counted as income.</div><div class="form-grid" style="margin-top:12px"><div class="field"><label>Principal returned (ETB)</label><input id="repayAmount" type="number" step="0.01" min="0.01" max="${maxAmount}" value="${r?r.amount:''}" required></div><div class="field"><label>Received into</label><select id="repayAccount">${state.data.accounts.map(a=>`<option value="${a.id}" ${r?.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div>${dateFields('repay',r?.date||currentEthiopianDate())}<div class="field full"><label>Note</label><textarea id="repayNote">${r?esc(r.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">${r?'Save changes':'Save repayment'}</button></div></form></div></div>`; }
   if(m.type==='reconcile'){ const bal=toCents(accountBalance(m.accountId)); return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>⚖️ Reconcile ${accountLabel(m.accountId)}</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><form id="reconcileForm"><div class="notice">BirrTrack balance: <strong>${money(bal)}</strong>. A difference is saved as a dated adjustment, not as income or expense.</div><div class="form-grid" style="margin-top:12px"><div class="field full"><label>Actual balance (ETB)</label><input id="recActual" type="number" inputmode="decimal" step="0.01" data-calculated="${bal}" required></div><div class="field full"><div id="recDiff" class="muted" aria-live="polite">Enter the balance your bank or wallet shows.</div></div><div class="field full"><label>Note</label><textarea id="recNote"></textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
   if(m.type==='account'){ const a=m.accountId?state.data.accounts.find(x=>x.id===m.accountId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${a?'✎ Edit':'➕ Add'} account</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><form id="accountForm"><div class="form-grid"><div class="field"><label>Name</label><input id="accName" value="${a?esc(a.name):''}" required></div><div class="field"><label>Type</label><select id="accType">${['Checking','Savings','Wallet','Cash','Other'].map(x=>`<option ${a?.type===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="field full"><label>Opening balance (ETB)</label><input id="accOpening" type="number" step="0.01" value="${a?.openingBalance||0}"></div><div class="field full"><label>Emoji</label><input id="accEmojiInput" value="${a?esc(a.emoji||''):''}" maxlength="4" placeholder="🏦"></div><div class="field full"><div class="chips">${ACCOUNT_EMOJI_PICKS.map(e=>`<button type="button" class="chip" data-action="pickEmoji" data-emoji="${e}" data-target="accEmojiInput">${e}</button>`).join('')}</div></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
-  if(m.type==='transfer'){ const t=m.transferId?state.data.transfers.find(x=>x.id===m.transferId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${t?'✎ Edit transfer':'⇄ Transfer between accounts'}</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><form id="transferForm"><div class="form-grid"><div class="field"><label>From</label><select id="trFrom">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.fromAccountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field"><label>To</label><select id="trTo">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.toAccountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field"><label>Amount (ETB)</label><input id="trAmount" type="number" step="0.01" min="0.01" value="${t?t.amount:''}" required></div>${dateFields('tr',t?.date||currentEthiopianDate())}<div class="field full"><label>Note</label><textarea id="trNote">${t?esc(t.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">${t?'Save changes':'Transfer'}</button></div></form></div></div>`; }
+  if(m.type==='transfer'){ const t=m.transferId?state.data.transfers.find(x=>x.id===m.transferId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${t?'✎ Edit transfer':'⇄ Transfer between accounts'}</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><form id="transferForm"><div class="form-grid"><div class="field"><label>From</label><select id="trFrom">${state.data.accounts.map(a=>`<option value="${a.id}" ${(t?.fromAccountId||m.fromAccountId)===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field"><label>To</label><select id="trTo">${state.data.accounts.map(a=>`<option value="${a.id}" ${(t?.toAccountId||state.data.accounts.find(x=>x.id!==(m.fromAccountId||state.data.accounts[0]?.id))?.id)===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field"><label>Amount (ETB)</label><input id="trAmount" type="number" step="0.01" min="0.01" value="${t?t.amount:''}" required></div>${dateFields('tr',t?.date||currentEthiopianDate())}<div class="field full"><label>Note</label><textarea id="trNote">${t?esc(t.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">${t?'Save changes':'Transfer'}</button></div></form></div></div>`; }
   if(m.type==='category'){ const c=m.categoryId?state.data.categories.find(x=>x.id===m.categoryId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${c?'✎ Edit':'➕ Add'} category</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><form id="categoryForm"><div class="form-grid"><div class="field"><label>Name</label><input id="catName" value="${c?esc(c.name):''}" required></div><div class="field"><label>Type</label><select id="catType"><option value="expense" ${c?.type!=='income'?'selected':''}>💸 Expense</option><option value="income" ${c?.type==='income'?'selected':''}>💰 Income</option><option value="savings" ${f.type==='savings'?'selected':''}>Savings movements</option></select></div><div class="field full"><label>Parent category (optional)</label><select id="catParent"><option value="">None</option>${state.data.categories.filter(x=>x.id!==c?.id).map(x=>`<option data-category-type="${x.type}" value="${x.id}" ${c?.parentId===x.id?'selected':''}>${esc(categoryPath(x.id,state.data.categories))}</option>`).join('')}</select></div><div class="field full"><label>Group (expense categories, optional)</label><input id="catGroup" list="groupList" value="${esc(c?.group||'')}"><datalist id="groupList">${GROUPS.map(g=>`<option value="${g}">`).join('')}</datalist></div><div class="field full"><label>Emoji</label><input id="catEmojiInput" value="${c?esc(c.emoji||''):''}" maxlength="4" placeholder="🏷️"></div><div class="field full"><div class="chips">${CATEGORY_EMOJI_PICKS.map(e=>`<button type="button" class="chip" data-action="pickEmoji" data-emoji="${e}" data-target="catEmojiInput">${e}</button>`).join('')}</div></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
   if(m.type==='template'){ const t=m.templateId?state.data.templates.find(x=>x.id===m.templateId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${t?'✎ Edit':'➕ Add'} template</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><form id="templateForm"><div class="form-grid"><div class="field full"><label>Label</label><input id="tplLabel" value="${t?esc(t.label):''}" placeholder="e.g. Salary, Rent" required></div><div class="field"><label>Type</label><select id="tplType"><option value="expense" ${t?.type!=='income'?'selected':''}>💸 Expense</option><option value="income" ${t?.type==='income'?'selected':''}>💰 Income</option><option value="savings" ${f.type==='savings'?'selected':''}>Savings movements</option></select></div><div class="field"><label>Amount (optional)</label><input id="tplAmount" type="number" step="0.01" min="0" value="${t&&t.amount?t.amount:''}" placeholder="Fill in when logging"></div><div class="field"><label>Category</label><select id="tplCategory"></select></div><div class="field"><label>Account</label><select id="tplAccount">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field full"><label>Note (optional)</label><textarea id="tplNote">${t?esc(t.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
   if(m.type==='importPreview') return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>Restore backup</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><div class="notice">This will replace all current local data.</div><div class="metric"><span>Transactions</span><strong>${m.payload.data.transactions?.length||0}</strong></div><div class="metric"><span>Loans</span><strong>${m.payload.data.loans?.length||0}</strong></div><div class="metric"><span>Accounts</span><strong>${m.payload.data.accounts?.length||0}</strong></div><div class="metric"><span>Transfers</span><strong>${m.payload.data.transfers?.length||0}</strong></div><div class="metric"><span>Categories</span><strong>${m.payload.data.categories?.length||0}</strong></div><div class="form-actions"><button class="btn secondary" data-action="exportBackup">Export current first</button><button class="btn danger" data-action="confirmImport">Restore backup</button></div></div></div>`;
@@ -648,7 +700,7 @@ function animateRing(previous,oldValue){
   }
   tick(start);
 }
-let renderId=0,returnFocus=null;
+let renderId=0,returnFocus=null,walletMotion=false;
 async function render(){
   const id=++renderId;
   if(state.modal&&!document.querySelector('.modal')){
@@ -668,11 +720,34 @@ async function render(){
   document.documentElement.classList.toggle('private-amounts',privateAmounts);
   const prior=document.querySelector('main');
   const trendScroll=prior?.dataset.currentPage===state.page?prior.querySelector('.trend-v2')?.scrollLeft:undefined;
-  const offset=prior?.dataset.currentPage===state.page&&!motionDirection?prior.scrollTop:0;
+  const samePage=prior?.dataset.currentPage===state.page;
+  const offset=samePage&&!motionDirection?prior.scrollTop:0;
+  const homeScroll=samePage?prior.querySelector('.home-wallet-scroll')?.scrollLeft:undefined;
+  const backScroll=samePage?prior.querySelector('.wallet-back-stack')?.scrollTop:undefined;
+  const manageOpen=samePage&&prior.querySelector('[data-wallet-manage]')?.open;
+  const oldWallets=new Map();
+  if(samePage&&walletMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    prior.querySelectorAll('[data-wallet-id]').forEach(el=>oldWallets.set(el.dataset.walletId,el.getBoundingClientRect()));
+  }
   $app.innerHTML=pageHTML();
   document.querySelector('main').scrollTop=offset;
   const trend=document.querySelector('.trend-v2');
   if(trend&&trendScroll!==undefined)trend.scrollLeft=trendScroll;
+  const homeRail=document.querySelector('.home-wallet-scroll');
+  if(homeRail&&homeScroll!==undefined)homeRail.scrollLeft=homeScroll;
+  const backRail=document.querySelector('.wallet-back-stack');
+  if(backRail&&backScroll!==undefined)backRail.scrollTop=backScroll;
+  if(manageOpen&&!walletMotion)document.querySelector('[data-wallet-manage]')?.setAttribute('open','');
+  if(walletMotion){
+    for(const el of document.querySelectorAll('[data-wallet-id]')){
+      const from=oldWallets.get(el.dataset.walletId),to=el.getBoundingClientRect();
+      if(!from||!to.width||!to.height)continue;
+      if(from.bottom<0||from.top>innerHeight)continue;
+      el.animate([{transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scale(${from.width/to.width},${from.height/to.height})`,transformOrigin:'top left'},{transform:'none',transformOrigin:'top left'}],{duration:300,easing:'cubic-bezier(.2,.8,.2,1)'});
+    }
+    document.querySelector('.wallet-front')?.focus({preventScroll:true});
+    walletMotion=false;
+  }
   motionDirection=0;
   animateRing(previous,oldValue);
   bind();
@@ -699,7 +774,37 @@ async function render(){
 function bind(){
   document.querySelectorAll("[data-trend-scale]").forEach(b=>b.onclick=()=>{trendScale=b.dataset.trendScale;trendPick=0;render();});
   document.querySelectorAll("[data-trend-pick]").forEach(b=>b.onclick=()=>{trendPick=Number(b.dataset.trendPick);render();});
-  document.querySelector("[data-home-accounts]")?.addEventListener("click",()=>{homeAccounts=!homeAccounts;render();});
+  document.querySelector('#homeMonth')?.addEventListener('change',e=>{
+    const [y,m]=e.target.value.split('-').map(Number);
+    const delta=(y-state.reportYear)*12+m-state.reportMonth;
+    state.reportYear=y;state.reportMonth=m;spendingPick=null;motionDirection=Math.sign(delta);render();
+  });
+  document.querySelectorAll('[data-home-wallet]').forEach(b=>b.onclick=()=>{state.walletSelectedId=b.dataset.homeWallet;state.accountHistoryId=null;state.page='accounts';render();});
+  document.querySelectorAll('[data-wallet-select]').forEach(b=>b.onclick=()=>{
+    if(state.walletSelectedId===b.dataset.walletSelect)return;
+    state.walletSelectedId=b.dataset.walletSelect;
+    if(state.accountHistoryId)state.accountHistoryId=state.walletSelectedId;
+    walletMotion=true;render();
+  });
+  const rail=document.querySelector('.home-wallet-scroll');
+  if(rail){
+    const dots=[...document.querySelectorAll('[data-wallet-dot]')], cards=[...rail.querySelectorAll('[data-home-wallet]')];
+    const positions=()=>cards.map(card=>Math.max(0,Math.min(rail.scrollWidth-rail.clientWidth,card.offsetLeft-cards[0].offsetLeft)));
+    const sync=()=>{
+      const offsets=positions(), unique=offsets.map((x,i)=>i===0||x>offsets[i-1]+1);
+      const active=offsets.reduce((best,x,i)=>unique[i]&&Math.abs(x-rail.scrollLeft)<Math.abs(offsets[best]-rail.scrollLeft)?i:best,0);
+      dots.forEach((b,i)=>{b.hidden=!unique[i]||rail.scrollWidth<=rail.clientWidth+1;b.classList.toggle('active',i===active);b.setAttribute('aria-current',String(i===active));});
+    };
+    rail.addEventListener('scroll',sync,{passive:true});sync();
+    dots.forEach((b,i)=>b.onclick=()=>rail.scrollTo({left:positions()[i],behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
+  }
+  document.querySelector('[data-home-view-entries]')?.addEventListener('click',()=>{
+    state.txFilter={sort:'newest',scope:'month',q:'',type:'all',accountId:'all',categoryId:'all'};state.page='transactions';render();
+  });
+  document.querySelectorAll('[data-home-tx]').forEach(b=>b.onclick=()=>{
+    const tx=state.data.transactions.find(t=>t.id===b.dataset.homeTx);
+    if(tx){state.modal={type:'tx',editId:tx.id,values:{...tx,note:tx.note||''}};render();}
+  });
   document.querySelector('#compareYearB')?.addEventListener('change',e=>{const y=Number(e.target.value);if(Number.isInteger(y)&&y>0){compareYearB=y;render();}});
   document.querySelectorAll('[data-spend-pick]').forEach(b=>{b.onclick=()=>{spendingPick=spendingPick===b.dataset.spendPick?null:b.dataset.spendPick;render();};if(b.tagName.toLowerCase()==='circle')b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();b.onclick();}};});
   document.querySelector('[data-spend-history]')?.addEventListener('click',()=>{state.txFilter={sort:'newest',scope:'month',q:'',type:'expense',accountId:'all',categoryId:spendingPick||'all'};state.page='transactions';render();});
@@ -741,7 +846,7 @@ function bind(){
     if(a==='addTx'||a==='addIncome'){ const prefs=await getPrefs(); const defAccount=(prefs.lastAccountId && state.data.accounts.some(x=>x.id===prefs.lastAccountId))?prefs.lastAccountId:(state.data.accounts[0]?.id||''); state.modal={type:'tx', values:{type:a==='addIncome'?'income':'expense',amount:'',categoryId:prefs.lastCategoryId?.[a==='addIncome'?'income':'expense']||'',accountId:defAccount,note:'',date:currentEthiopianDate()}}; }
     if(a==='addLoan') state.modal={type:'loan'};
     if(a==='addAccount') state.modal={type:'account'};
-    if(a==='addTransfer') state.modal={type:'transfer'};
+    if(a==='addTransfer') state.modal={type:'transfer',fromAccountId:state.page==='accounts'?state.walletSelectedId:null};
     if(a==='addCategory') state.modal={type:'category'};
     if(a==='addTemplate') state.modal={type:'template'};
     if(a==='toggleTheme'){ toggleTheme(); return render(); }
