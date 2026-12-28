@@ -578,3 +578,17 @@ html[data-theme=dark] :is(.bar.expense,.dot.expense,.vbar.expense,.mini-trend-ba
 
 /* Approved Porcelain secondary accent; dark theme remains unchanged. */
 html:not([data-theme=dark]){--gold:#d98a16}
+
+/* Beta: stable chart position, compact financial summaries and centred FAB. */
+.floating-add{display:grid;place-items:center;padding:0;line-height:0}
+.floating-add .ui-icon{display:block;margin:0}
+.trend-summary h2{margin:0 0 12px}
+.trend-summary .statline{align-items:baseline;padding:8px 0;flex-wrap:nowrap;gap:12px}
+.trend-summary .statline strong{flex:none;text-align:right;font-variant-numeric:tabular-nums}
+.trend-summary>.statline:nth-of-type(4),.annual-summary>.statline:nth-of-type(3){border-top:1px solid var(--line);margin-top:4px;padding-top:12px;font-weight:600}
+.trend-summary p.muted{font-size:12px;line-height:1.5;margin:12px 0 0}
+.annual-months{margin-top:12px}
+.annual-months summary{font-size:13px;color:var(--brand);background:var(--soft);border:0}
+main[data-current-page=spending].month-motion>*{animation:none}
+main[data-current-page=spending].month-motion .month-switcher,main[data-current-page=spending].month-motion .spend-ring{animation:none}
+.spend-ring circle{transition:none}
