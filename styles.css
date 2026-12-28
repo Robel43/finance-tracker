@@ -592,3 +592,10 @@ html:not([data-theme=dark]){--gold:#d98a16}
 main[data-current-page=spending].month-motion>*{animation:none}
 main[data-current-page=spending].month-motion .month-switcher,main[data-current-page=spending].month-motion .spend-ring{animation:none}
 .spend-ring circle{transition:none}
+
+/* Readable balance metadata and concise card copy. */
+.balance-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;margin-top:12px}
+.balance-meta>div{display:grid;gap:4px;min-width:0}
+.balance-meta span{font-size:11px}
+.balance-meta strong{font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.card p,.notice{line-height:1.5;overflow-wrap:anywhere}
