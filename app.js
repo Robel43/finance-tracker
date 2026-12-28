@@ -262,7 +262,7 @@ const uiPaths={rise:'M3 18l7-7 4 4 7-9 M14 6h7v7',fall:'M3 6l7 7 4-4 7 9 M14 18h
 Object.assign(uiPaths,{bank:'M3 9l9-6 9 6H3 M5 11v7 M10 11v7 M14 11v7 M19 11v7 M3 21h18',cash:'M3 6h18v12H3z M9 12a3 3 0 1 0 6 0 3 3 0 1 0 -6 0 M6 12h.01 M18 12h.01',phone:'M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2',leaf:'M4 20C8 14 15 9 20 4 M5 16C-1 7 11 4 21 3c1 11-5 19-16 13',lock:'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4 M12 15v2',down:'M12 4v16 M5 13l7 7 7-7',up:'M12 20V4 M5 11l7-7 7 7',calendar:'M4 6h16v15H4z M8 3v6 M16 3v6 M4 11h16 M8 15h3 M13 15h3',chevronDown:'M6 9l6 6 6-6',chevronLeft:'M15 5l-7 7 7 7',bag:'M5 8h14l1 13H4z M8 9V6a4 4 0 0 1 8 0v3',car:'M5 9l2-5h10l2 5 M4 10h16l1 8H3z M5 18v3 M19 18v3 M6 14h2 M16 14h2',food:'M5 3v8 M8 3v8 M11 3v8 M5 8q3 5 6 0 M8 11v10 M18 3q-4 4-4 10h4v8',briefcase:'M3 7h18v13H3z M8 7V4h8v3 M3 12h18 M10 12v2h4v-2',settings:'M4 7h16 M4 17h16 M8 4v6 M16 14v6'});
 function uiIcon(name){return `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${uiPaths[name]}"/></svg>`;}
 const ACCOUNT_DETAIL_PAGES=['accountHistory','accountManage','transferHistory','reconciliationHistory'];
-Object.assign(uiPaths,{search:'M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14 M15 15l6 6',close:'M6 6l12 12 M18 6L6 18',tag:'M3 4h8l10 10-8 8L3 12z M7 8h.01',target:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8',edit:'M4 20l4-1L20 7l-4-4L4 15z M13 6l4 4',reconcile:'M5 8h14 M12 4v16 M5 20h14 M5 8l-3 6h6z M19 8l-3 6h6z',trash:'M4 7h16 M9 7V4h6v3 M6 7l1 14h10l1-14 M10 11v6 M14 11v6',history:'M3 12a9 9 0 1 0 3-7 M3 4v5h5 M12 7v6l4 2'});
+Object.assign(uiPaths,{archive:'M3 4h18v5H3z M5 9v12h14V9 M10 13h4',info:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M12 11v5 M12 8h.01',check:'M4 12l5 5 11-11',pause:'M9 5v14 M15 5v14',play:'M7 4l14 8-14 8z',skip:'M5 5l12 7-12 7z M19 5v14',search:'M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14 M15 15l6 6',close:'M6 6l12 12 M18 6L6 18',tag:'M3 4h8l10 10-8 8L3 12z M7 8h.01',target:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8',edit:'M4 20l4-1L20 7l-4-4L4 15z M13 6l4 4',reconcile:'M5 8h14 M12 4v16 M5 20h14 M5 8l-3 6h6z M19 8l-3 6h6z',trash:'M4 7h16 M9 7V4h6v3 M6 7l1 14h10l1-14 M10 11v6 M14 11v6',history:'M3 12a9 9 0 1 0 3-7 M3 4v5h5 M12 7v6l4 2'});
 function layout(content){
   const nav=[['dashboard','home','Home'],['transactions','entries','Entries'],['accounts','wallet','Accounts'],['compare','chart','Insights'],['more','menu','More']];
   return `<div class="app-shell">
@@ -403,10 +403,43 @@ function transactions(){
     </section>`);
 }
 
+function planningHistory(attr,id,label){
+  return `<button class="planning-history wallet-nav-row" ${attr}="${esc(id)}"><span class="wallet-nav-icon">${uiIcon('history')}</span><span class="wallet-nav-label">${esc(label)}</span>${uiIcon('next')}</button>`;
+}
+function planningProgress(value,target,label){
+  const pct=target>0?Math.max(0,Math.min(100,value/target*100)):0;
+  return `<div class="planning-progress"><div class="planning-progress-label"><span>${esc(label)}</span><strong>${privateAmounts?'••••':Math.round(pct)+'%'}</strong></div><div class="planning-track" ${privateAmounts?'aria-hidden="true"':`role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"`}><i style="width:${privateAmounts?0:pct}%"></i></div></div>`;
+}
+function planningFact(label,value,cls=''){
+  return `<div class="planning-fact"><span>${esc(label)}</span><strong class="${cls}">${value}</strong></div>`;
+}
+function planningEmpty(icon,label){
+  return `<section class="planning-empty"><span class="planning-icon">${uiIcon(icon)}</span><strong>${esc(label)}</strong></section>`;
+}
+function planningAction(attr,id,icon,label,cls=''){
+  return `<button class="planning-action ${cls}" ${attr}="${esc(id)}">${uiIcon(icon)}<span>${esc(label)}</span></button>`;
+}
 function loans(){
-  const ls=[...state.data.loans].sort(newestFirst);
-  const total=ls.reduce((s,l)=>s+loanOutstanding(l),0);
-  return layout(`<div class="page-head"><div><h1>Loans</h1></div><button class="btn" data-action="addLoan">＋ New loan</button></div><div class="card" style="margin-bottom:12px"><div class="kpi-label">Total outstanding</div><div class="kpi-value">${money(total)}</div></div>${ls.length?`<div class="grid">${ls.map(l=>{const paid=loanPaid(l), out=loanOutstanding(l), pct=Math.min(100,Number(l.amount)?paid/Number(l.amount)*100:0);return `<section class="card loan-card"><div class="section-title"><div><h2>🧑 ${esc(l.person)}</h2><div class="row-sub">Loaned ${dateText(l.date)} · ${accountLabel(l.accountId)}</div></div><div class="row-actions"><button class="chip" data-edit-loan="${l.id}">Edit</button><button class="chip" data-delete-loan="${l.id}">Delete</button></div></div><div class="statline"><span>Original</span><strong>${money(l.amount)}</strong></div><div class="statline"><span>Returned</span><strong class="good">${money(paid)}</strong></div><div class="statline"><span>Outstanding</span><strong>${money(out)}</strong></div><div class="progress"><div style="width:${pct}%"></div></div>${out>0?`<button class="btn secondary" data-repay-loan="${l.id}">💵 Record repayment</button>`:'<div class="good"><strong>✅ Paid in full</strong></div>'}${(l.repayments||[]).length?`<div class="list">${[...l.repayments].sort(newestFirst).map(r=>`<div class="row"><div><div class="row-title">Repayment</div><div class="row-sub">${dateText(r.date)} · ${accountLabel(r.accountId)}${r.note?` · ${esc(r.note)}`:''}</div></div><div class="row-end"><div class="amount good">${privateAmounts?'':'+'}${money(r.amount)}</div><div class="row-actions"><button class="chip" data-edit-repayment="${r.id}" data-loan-id="${l.id}" title="Edit repayment">✎</button><button class="chip" data-delete-repayment="${r.id}" data-loan-id="${l.id}" title="Delete repayment">✕</button></div></div></div>`).join('')}</div>`:''}</section>`}).join('')}</div>`:'<div class="card empty">No loans recorded.</div>'}`);
+  const ls=[...state.data.loans].sort(newestFirst),open=ls.filter(l=>loanOutstanding(l)>0),closed=ls.filter(l=>loanOutstanding(l)<=0);
+  const total=ls.reduce((s,l)=>s+loanOutstanding(l),0),lent=ls.reduce((s,l)=>s+Number(l.amount),0),returned=ls.reduce((s,l)=>s+loanPaid(l),0);
+  function card(l){
+    const paid=loanPaid(l),out=loanOutstanding(l);
+    const initials=String(l.person||'').trim().split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]?.toUpperCase()||'').join('');
+    return `<article class="planning-card loan-plan-card">
+      <header class="planning-card-head"><span class="planning-icon loan-avatar">${esc(initials)||uiIcon('cash')}</span><div class="planning-card-title"><h2>${esc(l.person)}</h2><small>${dateText(l.date)} · ${accountLabel(l.accountId)}</small></div><span class="planning-status ${out>0?'status-brand':'status-good'}">${out>0?'Outstanding':'Paid in full'}</span></header>
+      <div class="planning-card-value"><span>Outstanding principal</span><strong>${financialAmount(out)}</strong></div>
+      ${planningProgress(paid,Number(l.amount),'Repaid')}
+      <div class="planning-facts">${planningFact('Original loan',money(l.amount))}${planningFact('Returned',money(paid),'income-text')}</div>
+      ${l.note?`<div class="planning-note">${esc(l.note)}</div>`:''}
+      <div class="planning-controls">${out>0?`<button class="btn planning-primary" data-repay-loan="${esc(l.id)}">${uiIcon('plus')} Record repayment</button>`:''}<div class="planning-secondary">${planningAction('data-edit-loan',l.id,'edit','Edit')}${planningAction('data-delete-loan',l.id,'trash','Delete','planning-danger')}</div></div>
+      ${planningHistory('data-loan-history',l.id,`Repayment history (${(l.repayments||[]).length})`)}
+    </article>`;
+  }
+  return layout(`<div class="manage-heading"><h1>Loans</h1><button class="btn manage-primary" data-action="addLoan">${uiIcon('plus')} New loan</button></div>
+    <section class="planning-summary"><div class="planning-summary-head"><span>Total outstanding lending</span><span class="planning-icon">${uiIcon('cash')}</span></div><strong class="planning-summary-value">${financialAmount(total)}</strong><div class="planning-summary-facts">${planningFact('Total loaned',money(lent))}${planningFact('Total returned',money(returned),'income-text')}</div></section>
+    ${open.length?`<div class="planning-section-head"><h2>Outstanding loans</h2><span>${open.length}</span></div><div class="planning-list">${open.map(card).join('')}</div>`:''}
+    ${closed.length?`<div class="planning-section-head"><h2>Paid in full</h2><span>${closed.length}</span></div><div class="planning-list">${closed.map(card).join('')}</div>`:''}
+    ${ls.length?'':planningEmpty('cash','No loans recorded')}`);
 }
 
 function compare(){
@@ -604,7 +637,25 @@ function budgetEditor(){
 }
 function goalRecords(){return state.data.settings.filter(g=>g.id.startsWith('goal_'));}
 function goalsCard(){const active=goalRecords().filter(g=>!g.archived);return `<section class="card" style="margin-top:12px"><div class="section-title"><h2> Savings goals</h2><button class="chip" data-page="goals">Manage</button></div>${active.length?active.map(g=>{const p=goalProgress(g);return meter(esc(g.name),p.saved,g.target,"saved");}).join(''):'<div class="empty">No active savings goals.</div>'}</section>`;}
-function goals(){return layout(`<div class="page-head"><div><h1>Savings goals</h1><button class="account-text-button" data-action="savingsRules">Savings rules ${uiIcon('next')}</button></div><button class="btn" data-new-goal>Add goal</button></div>${goalRecords().map(g=>{const p=goalProgress(g);return `<section class="card" style="margin-top:12px"><div class="section-title"><h2>${esc(g.name)}</h2><span>${g.archived?'Archived':!privateAmounts&&p.complete?'Complete':'Active'}</span></div>${meter('Saved',p.saved,g.target,'saved')}<p>Remaining: ${money(p.remaining)}${g.deadline?' · Deadline: '+dateText(g.deadline):''}</p><div class="chips"><button class="chip" data-edit-goal="${esc(g.id)}">Edit</button><button class="chip" data-archive-goal="${esc(g.id)}">${g.archived?'Reopen':'Archive'}</button>${g.archived?'':`<button class="chip" data-move-goal="${esc(g.id)}">Contribution / withdrawal</button>`}</div><button class="wallet-nav-row detail-view-link" data-goal-history="${esc(g.id)}"><span class="wallet-nav-icon">${uiIcon('history')}</span><span class="wallet-nav-label">History (${g.movements.length})</span>${uiIcon('next')}</button></section>`;}).join('')}`);}
+function goals(){
+  const all=goalRecords().map(g=>({g,p:goalProgress(g)})),active=all.filter(({g})=>!g.archived),archived=all.filter(({g})=>g.archived);
+  const saved=active.reduce((n,{p})=>n+p.saved,0),target=active.reduce((n,{g})=>n+Number(g.target),0),remaining=active.reduce((n,{p})=>n+p.remaining,0);
+  function card({g,p}){
+    return `<article class="planning-card goal-plan-card">
+      <header class="planning-card-head"><span class="planning-icon">${uiIcon('target')}</span><div class="planning-card-title"><h2>${esc(g.name)}</h2>${g.deadline?`<small>${uiIcon('calendar')} ${dateText(g.deadline)}</small>`:''}</div><span class="planning-status ${g.archived?'status-muted':!privateAmounts&&p.complete?'status-good':'status-brand'}">${g.archived?'Archived':!privateAmounts&&p.complete?'Complete':'Active'}</span></header>
+      <div class="planning-card-value"><span>Saved toward goal</span><strong>${financialAmount(p.saved)}</strong></div>
+      ${planningProgress(p.saved,Number(g.target),'Goal progress')}
+      <div class="planning-facts">${planningFact('Target',money(g.target))}${planningFact('Remaining',money(p.remaining))}</div>
+      <div class="planning-controls">${g.archived?'':`<button class="btn planning-primary" data-move-goal="${esc(g.id)}">${uiIcon('transfer')} Contribute / withdraw</button>`}<div class="planning-secondary">${planningAction('data-edit-goal',g.id,'edit','Edit')}${planningAction('data-archive-goal',g.id,g.archived?'history':'archive',g.archived?'Reopen':'Archive')}</div></div>
+      ${planningHistory('data-goal-history',g.id,`History (${g.movements.length})`)}
+    </article>`;
+  }
+  return layout(`<div class="manage-heading"><h1>Savings goals</h1><button class="btn manage-primary" data-new-goal>${uiIcon('plus')} Add goal</button></div>
+    <section class="planning-summary"><div class="planning-summary-head"><span>Saved toward active goals</span><span class="planning-icon">${uiIcon('target')}</span></div><strong class="planning-summary-value">${financialAmount(saved)}</strong><div class="planning-summary-facts">${planningFact('Combined target',money(target))}${planningFact('Remaining',money(remaining))}</div></section>
+    <div class="planning-section-head"><h2>Active goals <span class="planning-count">${active.length}</span></h2><button class="account-text-button" data-action="savingsRules">${uiIcon('info')} Savings rules</button></div>
+    ${active.length?`<div class="planning-list">${active.map(card).join('')}</div>`:planningEmpty('target','No active savings goals')}
+    ${archived.length?`<div class="planning-section-head"><h2>Archived goals</h2><span>${archived.length}</span></div><div class="planning-list">${archived.map(card).join('')}</div>`:''}`);
+}
 function insightNav(){return `<nav class="insight-nav" aria-label="Insights views"><button class="tab ${state.page==='compare'?'active':''}" data-page="compare">Compare</button><button class="tab ${state.page==='analytics'?'active':''}" data-page="analytics">Trends</button><button class="tab ${state.page==='spending'?'active':''}" data-page="spending">Spending</button></nav>`;}
 function more(){const groups=[['Financial planning',[['plan','Budgets','Monthly spending limits'],['goals','Savings goals','Targets and contributions'],['recurring','Recurring payments','Scheduled income and bills'],['loans','Loans','Money lent and repayments']]],['Management',[['categories','Categories','Income and expense categories'],['templates','Transaction templates','Quick reusable entries'],['backup','Backup & recovery','Export, restore and merge'],['settings','Settings','Appearance and local data']]]];return layout(`<div class="page-head"><div><h1>More</h1></div></div>${groups.map(([heading,items])=>`<section class="card more-group"><h2>${heading}</h2>${items.map(([page,title,desc])=>`<button class="menu-row" data-page="${page}"><span><strong>${title}</strong></span><span aria-hidden="true">›</span></button>`).join('')}</section>`).join('')}`);}
 function pageHTML(){ return ({more,categories,templates:settings,backup:settings,dashboard,transactions,loans,compare,accounts,accountHistory,accountManage,transferHistory,reconciliationHistory,settings,plan,goals,recurring,analytics,spending}[state.page]||dashboard)(); }
@@ -620,6 +671,11 @@ function modalHTML(){
   if(m.type==='budget')return budgetEditor();
   if(m.type==='annualMonths')return detailViewModal('Monthly breakdown',yearTotals(state.reportYear).map(r=>`<div class="account-record"><span class="account-record-text"><strong>${esc(MONTHS[r.month-1])}${r.month===12?' + ጳጉሜ':''}</strong></span><strong class="account-record-amount">${money(r.net)}</strong></div>`).join(''));
   if(m.type==='savingsRules')return detailViewModal('Savings rules','<p>Contributions and withdrawals are not income or expenses. Verify the location of older linked savings before moving them.</p>');
+  if(m.type==='loanHistory'){
+    const l=state.data.loans.find(x=>x.id===m.loanId);if(!l)return '';
+    const repayments=[...(l.repayments||[])].sort(newestFirst);
+    return detailViewModal(l.person+' · Repayments',repayments.map(r=>`<div class="ledger-record"><div class="account-record"><span class="account-record-text"><strong>${dateText(r.date)}</strong><small>${accountLabel(r.accountId)}${r.note?' · '+esc(r.note):''}</small></span><strong class="account-record-amount income-text">${money(r.amount)}</strong></div><div class="ledger-record-actions"><button class="account-text-button" data-edit-repayment="${esc(r.id)}" data-loan-id="${esc(l.id)}">${uiIcon('edit')} Edit</button><button class="account-text-button planning-danger" data-delete-repayment="${esc(r.id)}" data-loan-id="${esc(l.id)}">${uiIcon('trash')} Delete</button></div></div>`).join(''));
+  }
   if(m.type==='goalHistory'){
     const g=goalRecords().find(x=>x.id===m.goalId);if(!g)return '';
     return detailViewModal(g.name+' · History',g.movements.slice().reverse().map(m=>`<div class="ledger-record"><div class="account-record"><span class="account-record-text"><strong>${dateText(m.date)}</strong><small>${m.accountId?esc(accountName(m.accountId))+' · '+(m.mode==='transfer'?'Transfer: '+esc(accountName(m.savingsAccountId)):m.mode==='reserve'?'Reserved':'Envelope — verify location'):'Legacy: not funded'}</small></span><strong class="account-record-amount">${money(m.amount)}</strong></div><div class="ledger-record-actions"><button class="account-text-button" data-edit-movement="${esc(g.id)}" data-movement-index="${g.movements.indexOf(m)}">${m.accountId?'Edit':'Assign account'}</button><button class="account-text-button" data-delete-movement="${esc(g.id)}" data-movement-index="${g.movements.indexOf(m)}">Delete</button></div></div>`).join(''));
@@ -785,31 +841,39 @@ function bindTxRowActions(){
 function refreshTxList(){ const c=document.querySelector('#txListContainer'); if(!c) return; c.innerHTML=txListHTML(); bindTxRowActions(); }
 
 let ringFrame=0;
+const RING_DURATION=1150;
+function ringStyle(el){
+  const {strokeDasharray,strokeDashoffset,opacity,stroke,strokeWidth}=getComputedStyle(el);
+  return {strokeDasharray,strokeDashoffset,opacity,stroke,strokeWidth};
+}
 function animateRing(previous,oldValue){
   const svg=document.querySelector('.spend-ring svg');
   if(!svg||privateAmounts||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  const duration=420, opts={duration,easing:'cubic-bezier(.25,.1,.25,1)'};
-  for(const el of [...svg.querySelectorAll('circle')]){
-    const key=el.dataset.spendPick, from=previous.get(key);
+  const duration=RING_DURATION,opts={duration,easing:'cubic-bezier(.42,0,.58,1)'};
+  for(const el of [...svg.querySelectorAll('circle[data-spend-pick]')]){
+    const key=el.dataset.spendPick, from=previous.get(key),target=ringStyle(el);
     previous.delete(key);
-    el.animate([from?.style||{strokeDasharray:'0 100',strokeDashoffset:el.getAttribute('stroke-dashoffset'),opacity:0},
-      {strokeDasharray:el.getAttribute('stroke-dasharray'),strokeDashoffset:el.getAttribute('stroke-dashoffset'),opacity:el.getAttribute('opacity'),stroke:el.getAttribute('stroke'),strokeWidth:el.getAttribute('stroke-width')}],opts);
+    const initial=from?.style||{...target,strokeDasharray:'0px, 100px',opacity:'0'};
+    if(Object.keys(target).some(k=>initial[k]!==target[k]))el.animate([initial,target],opts);
   }
-  for(const {node,style} of previous.values()){
-    node.removeAttribute('data-spend-pick');
-    node.removeAttribute('tabindex');
-    node.setAttribute('aria-hidden','true');
-    node.style.pointerEvents='none';
+  for(const [key,{node,style}] of previous){
+    if(Number(style.opacity)<=0.001)continue;
+    node.removeAttribute('data-spend-pick');node.dataset.spendGhost=key;
+    node.removeAttribute('tabindex');node.removeAttribute('role');node.removeAttribute('aria-label');
+    node.setAttribute('aria-hidden','true');node.style.pointerEvents='none';
     svg.prepend(node);
-    node.animate([style,{strokeDasharray:'0 100',opacity:0}],opts).onfinish=()=>node.remove();
+    node.animate([style,{...style,strokeDasharray:'0px, 100px',opacity:'0'}],opts).onfinish=()=>node.remove();
   }
   const el=document.querySelector('[data-ring-value]');
   if(!el||oldValue===null)return;
-  const target=Number(el.dataset.ringValue),start=performance.now();
+  const target=Number(el.dataset.ringValue);
+  if(oldValue===target)return;
+  const start=performance.now();
   function tick(now){
     if(privateAmounts||!el.isConnected)return;
     const p=Math.min(1,Math.max(0,(now-start)/duration));
-    const value=oldValue+(target-oldValue)*(1-(1-p)**3);
+    const eased=p*p*(3-2*p);
+    const value=oldValue+(target-oldValue)*eased;
     el.dataset.displayed=value;
     el.textContent=money(value);
     if(p<1)ringFrame=requestAnimationFrame(tick);
@@ -827,9 +891,9 @@ async function render(){
   if(id!==renderId)return;
   cancelAnimationFrame(ringFrame);
   const previous=new Map();
-  if(!privateAmounts)for(const el of document.querySelectorAll('.spend-ring circle[data-spend-pick]')){
-    const {strokeDasharray,strokeDashoffset,opacity,stroke,strokeWidth}=getComputedStyle(el);
-    previous.set(el.dataset.spendPick,{node:el.cloneNode(false),style:{strokeDasharray,strokeDashoffset,opacity,stroke,strokeWidth}});
+  if(!privateAmounts)for(const el of document.querySelectorAll('.spend-ring circle[data-spend-pick],.spend-ring circle[data-spend-ghost]')){
+    const key=el.dataset.spendPick||el.dataset.spendGhost;
+    previous.set(key,{node:el.cloneNode(false),style:ringStyle(el)});
   }
   const old=document.querySelector('[data-ring-value]');
   const oldValue=old&&old.dataset.ringValue!==''?Number(old.dataset.displayed??old.dataset.ringValue):null;
@@ -837,7 +901,7 @@ async function render(){
   const prior=document.querySelector('main');
   const trendScroll=prior?.dataset.currentPage===state.page?prior.querySelector('.trend-v2')?.scrollLeft:undefined;
   const samePage=prior?.dataset.currentPage===state.page;
-  const offset=samePage&&!motionDirection?prior.scrollTop:0;
+  const offset=samePage&&(!motionDirection||state.page==='spending')?prior.scrollTop:0;
   const homeScroll=samePage?prior.querySelector('.home-wallet-scroll')?.scrollLeft:undefined;
   const backScroll=samePage?prior.querySelector('.wallet-back-stack')?.scrollTop:undefined;
   const oldWallets=new Map();
@@ -887,6 +951,7 @@ async function render(){
   }
 }
 function bind(){
+  document.querySelectorAll('[data-loan-history]').forEach(b=>b.onclick=()=>{state.modal={type:'loanHistory',loanId:b.dataset.loanHistory};render();});
   document.querySelectorAll('[data-goal-history]').forEach(b=>b.onclick=()=>{state.modal={type:'goalHistory',goalId:b.dataset.goalHistory};render();});
   document.querySelectorAll('[data-rec-history]').forEach(b=>b.onclick=()=>{state.modal={type:'recurringHistory',recId:b.dataset.recHistory};render();});
   document.querySelectorAll('[data-category-tab]').forEach(b=>b.onclick=()=>{categoryTab=b.dataset.categoryTab;categoryQuery='';render();});
@@ -1107,7 +1172,28 @@ init();
 
 function recurringRecords(){return state.data.settings.filter(s=>s.id.startsWith('rec_'));}
 function recurringCard(){const today=dateKey(currentEthiopianDate());const rows=recurringRecords().filter(s=>!s.paused).map(s=>({s,next:nextRecurring(s,state.data.transactions)})).filter(x=>x.next).sort((a,b)=>dateKey(a.next.date)-dateKey(b.next.date));return `<section class="card" style="margin-top:12px"><div class="section-title"><h2>Recurring payments</h2><button class="chip" data-page="recurring">Manage</button></div>${rows.slice(0,5).map(({s,next})=>`<div class="statline"><span>${esc(s.name)} · ${dateText(next.date)}${dateKey(next.date)<today?' · Overdue':''}</span><strong>${money(s.amount)}</strong></div>`).join('')||'<p>No active schedules.</p>'}</section>`;}
-function recurring(){return layout(`<div class="page-head"><div><h1>Recurring transactions</h1><p>Balances change only after confirmation.</p></div><button class="btn" data-rec-new>New schedule</button></div>${recurringRecords().map(s=>{const next=nextRecurring(s,state.data.transactions),today=dateKey(currentEthiopianDate());const paid=state.data.transactions.filter(t=>t.id.startsWith(`tx_${s.id}_`));return `<section class="card" style="margin-top:12px"><div class="section-title"><h2>${esc(s.name)}</h2><span>${s.paused?'Paused':esc(s.frequency)}</span></div><p>${esc(s.type)} · ${money(s.amount)} · ${esc(accountName(s.accountId))}</p>${next?`<p>${dateText(next.date)} · ${dateKey(next.date)<today?'Overdue':dateKey(next.date)===today?'Due today':'Upcoming'}</p>`:''}<div class="chips"><button class="chip" data-rec-edit="${esc(s.id)}">Edit</button><button class="chip" data-rec-pause="${esc(s.id)}">${s.paused?'Resume':'Pause'}</button>${next&&!s.paused?`<button class="chip" data-rec-pay="${esc(s.id)}">Confirm ${s.type==='income'?'receipt':'payment'}</button><button class="chip" data-rec-skip="${esc(s.id)}">Skip occurrence</button>`:''}</div><button class="wallet-nav-row detail-view-link" data-rec-history="${esc(s.id)}"><span class="wallet-nav-icon">${uiIcon('history')}</span><span class="wallet-nav-label">History (${paid.length} recorded, ${s.skipped.length} skipped)</span>${uiIcon('next')}</button></section>`;}).join('')}`);}
+function recurring(){
+  const today=dateKey(currentEthiopianDate()),items=recurringRecords().map(s=>({s,next:nextRecurring(s,state.data.transactions),paid:state.data.transactions.filter(t=>t.id.startsWith(`tx_${s.id}_`))}));
+  const active=items.filter(({s})=>!s.paused).sort((a,b)=>(a.next?dateKey(a.next.date):Infinity)-(b.next?dateKey(b.next.date):Infinity)||a.s.name.localeCompare(b.s.name));
+  const paused=items.filter(({s})=>s.paused),due=active.filter(({next})=>next&&dateKey(next.date)<=today),late=due.filter(({next})=>dateKey(next.date)<today);
+  function card({s,next,paid}){
+    const dueKey=next?dateKey(next.date):null, status=s.paused?'Paused':!next?'No pending occurrence':dueKey<today?'Overdue':dueKey===today?'Due today':'Upcoming';
+    const tone=s.paused||!next?'status-muted':dueKey<=today?'status-bad':'status-brand';
+    return `<article class="planning-card recurring-plan-card">
+      <header class="planning-card-head"><span class="planning-icon ${s.type==='income'?'rec-income':'rec-expense'}">${uiIcon(s.type==='income'?'down':'up')}</span><div class="planning-card-title"><h2>${esc(s.name)}</h2><small>${esc(s.frequency[0].toUpperCase()+s.frequency.slice(1))} · ${s.type==='income'?'Income':'Expense'}</small></div><span class="planning-status ${tone}">${status}</span></header>
+      <div class="planning-card-value"><span>Scheduled amount</span><strong class="${s.type==='income'?'income-text':'expense-text'}">${financialAmount(s.amount)}</strong></div>
+      <div class="planning-facts">${planningFact('Account',accountLabel(s.accountId))}${planningFact(s.paused?'Next unresolved':'Next due',next?dateText(next.date):'—')}</div>
+      <div class="planning-controls">${next&&!s.paused?`<button class="btn planning-primary" data-rec-pay="${esc(s.id)}">${uiIcon('check')} Confirm ${s.type==='income'?'receipt':'payment'}</button>`:''}
+        <div class="planning-secondary">${planningAction('data-rec-edit',s.id,'edit','Edit')}${planningAction('data-rec-pause',s.id,s.paused?'play':'pause',s.paused?'Resume':'Pause')}${next&&!s.paused?planningAction('data-rec-skip',s.id,'skip','Skip'):''}</div></div>
+      ${planningHistory('data-rec-history',s.id,`History (${paid.length} recorded, ${s.skipped.length} skipped)`)}
+    </article>`;
+  }
+  return layout(`<div class="manage-heading"><h1>Recurring payments</h1><button class="btn manage-primary" data-rec-new>${uiIcon('plus')} New schedule</button></div>
+    <section class="planning-summary recurring-summary"><div class="planning-summary-head"><span>Due for confirmation</span><span class="planning-icon">${uiIcon('calendar')}</span></div><div class="recurring-due-value"><strong class="planning-summary-value">${due.length}</strong><span>${due.length===1?'schedule':'schedules'}</span></div><div class="planning-summary-facts">${planningFact('Overdue',String(late.length),late.length?'expense-text':'')}${planningFact('Active schedules',String(active.length))}</div></section>
+    <div class="planning-section-head"><h2>Active schedules</h2><span>${active.length}</span></div>
+    ${active.length?`<div class="planning-list">${active.map(card).join('')}</div>`:planningEmpty('calendar','No active schedules')}
+    ${paused.length?`<div class="planning-section-head"><h2>Paused schedules</h2><span>${paused.length}</span></div><div class="planning-list">${paused.map(card).join('')}</div>`:''}`);
+}
 function recurringModal(m){const s=recurringRecords().find(r=>r.id===m.recId),pay=m.type==='recurringPay';return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${pay?'Confirm actual transaction':s?'Edit schedule':'New schedule'}</h2><button class="icon-btn" data-action="closeModal">Close</button></div><form id="recurringForm"><div class="form-grid">${pay?'':`<div class="field full"><label>Name</label><input id="recName" required maxlength="100" value="${esc(s?.name||'')}"></div><div class="field"><label>Type</label><select id="recType"><option value="expense">Expense</option><option value="income" ${s?.type==='income'?'selected':''}>Income</option></select></div><div class="field"><label>Frequency</label><select id="recFrequency" ${s?'disabled':''}>${['weekly','monthly','quarterly','annually'].map(f=>`<option ${s?.frequency===f?'selected':''}>${f}</option>`).join('')}</select></div>`}<div class="field"><label>Amount (ETB)</label><input id="recAmount" type="number" min="0.01" step="0.01" required value="${s?.amount||''}"></div><div class="field"><label>Account</label><select id="recAccount" required>${state.data.accounts.map(a=>`<option value="${esc(a.id)}" ${s?.accountId===a.id?'selected':''}>${esc(a.name)}</option>`).join('')}</select></div><div class="field full"><label>Category</label><select id="recCategory" required></select></div>${!s||pay?dateFields('recDate',currentEthiopianDate()):`<p>First due: ${dateText(s.start)} (fixed)</p>`}</div><button class="btn">${pay?'Record transaction':'Save schedule'}</button></form></div></div>`;}
 function bindRecurring(){
   const find=b=>recurringRecords().find(s=>s.id===b);
