@@ -281,7 +281,7 @@ function trendPanel(){
 function analytics(){
   const rows=yearTotals(state.reportYear), totals=rows.reduce((a,r)=>({income:a.income+r.income,expense:a.expense+r.expense}),{income:0,expense:0});
   const cash=totalAccountBalance(), savings=goalRecords().reduce((n,g)=>n+fundedSavings(g),0), lent=state.data.loans.reduce((n,l)=>n+loanOutstanding(l),0);
-  return layout(`<div class="page-head"><div><h1>Cash flow & assets</h1><p>Annual cash flow and recorded assets</p></div></div>${monthSwitcher()}${trendPanel()}<section class="card"><h2>Recorded assets (all dates)</h2><div class="statline"><span>Accounts</span><strong>${money(cash)}</strong></div><div class="statline"><span>Separate savings envelopes</span><strong>${money(savings)}</strong></div><div class="statline"><span>Outstanding lending</span><strong>${money(lent)}</strong></div><div class="statline"><span>Total recorded assets</span><strong>${money(cash+savings+lent)}</strong></div><p class="muted">Not net worth: borrowed liabilities are not yet supported.</p></section><section class="card"><h2>Cash flow · ${state.reportYear} E.C.</h2><div class="statline"><span>Income</span><strong>${money(totals.income)}</strong></div><div class="statline"><span>Expenses</span><strong>${money(totals.expense)}</strong></div><div class="statline"><span>Net</span><strong>${money(totals.income-totals.expense)}</strong></div>${rows.map(r=>`<div class="statline"><span>${MONTHS[r.month-1]}${r.month===12?' + ጳጉሜ':''}</span><strong>${money(r.net)}</strong></div>`).join('')}</section><section class="card"><h2>Selected month budget</h2>${meter('Expenses',budgetNow().spent,budgetNow().total)}</section>`);
+  return layout(`<div class="page-head"><div><h1>Cash flow & assets</h1><p>Annual cash flow and recorded assets</p></div></div>${monthSwitcher()}${trendPanel()}<section class="card trend-summary"><h2>Recorded assets (all dates)</h2><div class="statline"><span>Accounts</span><strong>${money(cash)}</strong></div><div class="statline"><span>Separate savings envelopes</span><strong>${money(savings)}</strong></div><div class="statline"><span>Outstanding lending</span><strong>${money(lent)}</strong></div><div class="statline"><span>Total recorded assets</span><strong>${money(cash+savings+lent)}</strong></div><p class="muted">Not net worth: borrowed liabilities are not yet supported.</p></section><section class="card trend-summary annual-summary"><h2>Cash flow · ${state.reportYear} E.C.</h2><div class="statline"><span>Income</span><strong>${money(totals.income)}</strong></div><div class="statline"><span>Expenses</span><strong>${money(totals.expense)}</strong></div><div class="statline"><span>Net</span><strong>${money(totals.income-totals.expense)}</strong></div><details class="annual-months"><summary>Monthly breakdown</summary>${rows.map(r=>`<div class="statline"><span>${MONTHS[r.month-1]}${r.month===12?' + ጳጉሜ':''}</span><strong>${money(r.net)}</strong></div>`).join('')}</details></section><section class="card"><h2>Selected month budget</h2>${meter('Expenses',budgetNow().spent,budgetNow().total)}</section>`);
 }
 function spending(){
  const t=currentMonthData(), cats=Object.entries(categoryExpenseTotals(state.reportYear,state.reportMonth)).sort((a,b)=>b[1]-a[1]);
@@ -620,12 +620,12 @@ let ringFrame=0;
 function animateRing(previous,oldValue){
   const svg=document.querySelector('.spend-ring svg');
   if(!svg||privateAmounts||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  const duration=550, opts={duration,easing:'cubic-bezier(.2,.8,.2,1)'};
+  const duration=420, opts={duration,easing:'cubic-bezier(.25,.1,.25,1)'};
   for(const el of [...svg.querySelectorAll('circle')]){
     const key=el.dataset.spendPick, from=previous.get(key);
     previous.delete(key);
     el.animate([from?.style||{strokeDasharray:'0 100',strokeDashoffset:el.getAttribute('stroke-dashoffset'),opacity:0},
-      {strokeDasharray:el.getAttribute('stroke-dasharray'),strokeDashoffset:el.getAttribute('stroke-dashoffset'),opacity:el.getAttribute('opacity'),stroke:el.getAttribute('stroke')}],opts);
+      {strokeDasharray:el.getAttribute('stroke-dasharray'),strokeDashoffset:el.getAttribute('stroke-dashoffset'),opacity:el.getAttribute('opacity'),stroke:el.getAttribute('stroke'),strokeWidth:el.getAttribute('stroke-width')}],opts);
   }
   for(const {node,style} of previous.values()){
     node.removeAttribute('data-spend-pick');
@@ -660,16 +660,19 @@ async function render(){
   cancelAnimationFrame(ringFrame);
   const previous=new Map();
   if(!privateAmounts)for(const el of document.querySelectorAll('.spend-ring circle[data-spend-pick]')){
-    const {strokeDasharray,strokeDashoffset,opacity,stroke}=getComputedStyle(el);
-    previous.set(el.dataset.spendPick,{node:el.cloneNode(false),style:{strokeDasharray,strokeDashoffset,opacity,stroke}});
+    const {strokeDasharray,strokeDashoffset,opacity,stroke,strokeWidth}=getComputedStyle(el);
+    previous.set(el.dataset.spendPick,{node:el.cloneNode(false),style:{strokeDasharray,strokeDashoffset,opacity,stroke,strokeWidth}});
   }
   const old=document.querySelector('[data-ring-value]');
   const oldValue=old&&old.dataset.ringValue!==''?Number(old.dataset.displayed??old.dataset.ringValue):null;
   document.documentElement.classList.toggle('private-amounts',privateAmounts);
   const prior=document.querySelector('main');
+  const trendScroll=prior?.dataset.currentPage===state.page?prior.querySelector('.trend-v2')?.scrollLeft:undefined;
   const offset=prior?.dataset.currentPage===state.page&&!motionDirection?prior.scrollTop:0;
   $app.innerHTML=pageHTML();
   document.querySelector('main').scrollTop=offset;
+  const trend=document.querySelector('.trend-v2');
+  if(trend&&trendScroll!==undefined)trend.scrollLeft=trendScroll;
   motionDirection=0;
   animateRing(previous,oldValue);
   bind();
