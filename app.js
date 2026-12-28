@@ -33,7 +33,7 @@ const state = { page:'dashboard', reportYear:null, reportMonth:null, modal:null,
 
 function id(prefix='id'){ return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,8)}`; }
 let categoryTab='expense',categoryQuery='';
-let privateAmounts=true, spendingPick=null, motionDirection=0, compareYearB=null, trendScale="month", trendPick=0;
+let privateAmounts=true, spendingPick=null, compareYearB=null, trendScale="month", trendPick=0;
 function money(n=0){ if(privateAmounts)return "•••••• ETB"; return `${Number(n).toLocaleString(undefined,{maximumFractionDigits:2})} ETB`; }
 function esc(v=''){ return String(v).replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c])); }
 function isGregLeap(y){ return (y%4===0 && y%100!==0)||y%400===0; }
@@ -254,7 +254,7 @@ function currentMonthData(){ return monthTotals(state.reportYear,state.reportMon
 function changeMonth(delta){
   let m=state.reportMonth+delta, y=state.reportYear;
   if(m<1){m=12;y--;} if(m>12){m=1;y++;}
-  state.reportMonth=m; state.reportYear=y; spendingPick=null; motionDirection=delta; render();
+  state.reportMonth=m; state.reportYear=y; spendingPick=null; return render({monthChange:true});
 }
 function toast(msg){ state.toast=msg; render(); setTimeout(()=>{state.toast=null;document.querySelector('.toast')?.remove();},1800); }
 
@@ -268,7 +268,7 @@ function layout(content){
   return `<div class="app-shell">
     <header class="topbar"><div class="brand"><div class="brand-mark">ብ</div><div>BirrTrack${IS_BETA?' <small class="beta-tag">BETA</small>':''}</div></div><div class="top-actions">${['dashboard','transactions','accounts',...ACCOUNT_DETAIL_PAGES,'compare','analytics','spending','plan','goals','recurring','loans','templates','settings'].includes(state.page)?`<button class="icon-btn" data-action="privacy" aria-label="${privateAmounts?'Show':'Hide'} financial amounts">${uiIcon(privateAmounts?'off':'eye')}</button>`:''}<button class="icon-btn theme-toggle" data-action="toggleTheme" title="Switch to ${currentTheme()==='dark'?'light':'dark'} mode" aria-label="Switch to ${currentTheme()==='dark'?'light':'dark'} mode">${uiIcon(currentTheme()==='dark'?'sun':'moon')}</button></div></header>
     <div class="flag-accent"></div>
-    <main data-current-page="${state.page}" class="${motionDirection?'month-motion':''}" style="--motion-dir:${motionDirection*12}px">${['plan','goals','recurring','loans','settings','categories','templates','backup'].includes(state.page)?`<button class="btn secondary back-link" data-page="more">${uiIcon('back')} More</button>`:''}${['compare','analytics','spending'].includes(state.page)?insightNav():''}${content}</main>
+    <main data-current-page="${state.page}">${['plan','goals','recurring','loans','settings','categories','templates','backup'].includes(state.page)?`<button class="btn secondary back-link" data-page="more">${uiIcon('back')}<span>More</span></button>`:''}${['compare','analytics','spending'].includes(state.page)?insightNav():''}${content}</main>
     ${state.page==='transactions'?`<button class="floating-add entry-floating-add" data-action="addTx" aria-label="Add transaction" hidden>${uiIcon('plus')}</button>`:''}
     <nav class="nav">${nav.map(([p,i,l])=>`<button data-page="${p}" class="${(state.page===p||(p==='accounts'&&ACCOUNT_DETAIL_PAGES.includes(state.page))||(p==='compare'&&['analytics','spending'].includes(state.page))||(p==='more'&&['plan','goals','recurring','loans','settings','categories','templates','backup'].includes(state.page)))?'active':''}"><span class="ico">${uiIcon(i)}</span>${l}</button>`).join('')}</nav>
     ${state.modal?modalHTML():''}${state.toast?`<div class="toast">${esc(state.toast)}</div>`:''}
@@ -280,12 +280,12 @@ function trendPanel(){
  const t=currentMonthData(), days=daysInEthMonth(state.reportYear,state.reportMonth)+(state.reportMonth===12?daysInEthMonth(state.reportYear,13):0);
  const rows=trendScale==='month'?yearTotals(state.reportYear).map(x=>({...x,label:MONTHS_EN[x.month-1]})):Array.from({length:trendScale==='week'?Math.ceil(days/7):days},(_,i)=>{const tx=t.tx.filter(x=>{const d=x.date.day+(x.date.month===13?30:0);return trendScale==='week'?Math.floor((d-1)/7)===i:d===i+1;});const income=tx.filter(x=>x.type==='income').reduce((n,x)=>n+Number(x.amount),0),expense=tx.filter(x=>x.type==='expense').reduce((n,x)=>n+Number(x.amount),0);return {income,expense,net:income-expense,label:trendScale==='week'?'Week '+(i+1):'Day '+(i+1)};});
  const max=Math.max(1,...rows.map(x=>Math.abs(x.expense))), selected=rows[Math.min(trendPick,rows.length-1)];
- return `<section class="card"><h2>Interactive trends</h2><div class="tabs">${['day','week','month'].map(x=>`<button class="tab ${trendScale===x?'active':''}" data-trend-scale="${x}">${x}</button>`).join('')}</div>${privateAmounts?'<p>Reveal amounts to explore trends.</p>':`<div class="trend-v2">${rows.map((x,i)=>`<button data-trend-pick="${i}" aria-label="${x.label}: ${money(x.expense)}" aria-pressed="${i===trendPick}"><i style="height:${Math.abs(x.expense)/max*100}%"></i><small>${x.label}</small></button>`).join('')}</div>`}<h3>${selected.label}</h3><div class="statline"><span>Income</span><strong>${money(selected.income)}</strong></div><div class="statline"><span>Expenses</span><strong>${money(selected.expense)}</strong></div><div class="statline"><span>Net</span><strong>${money(selected.net)}</strong></div></section>`;
+ return `<section class="card" data-month-region="trends"><h2>Interactive trends</h2><div class="tabs">${['day','week','month'].map(x=>`<button class="tab ${trendScale===x?'active':''}" data-trend-scale="${x}">${x}</button>`).join('')}</div>${privateAmounts?'<p>Reveal amounts to explore trends.</p>':`<div class="trend-v2">${rows.map((x,i)=>`<button data-trend-pick="${i}" aria-label="${x.label}: ${money(x.expense)}" aria-pressed="${i===trendPick}"><i style="height:${Math.abs(x.expense)/max*100}%"></i><small>${x.label}</small></button>`).join('')}</div>`}<h3>${selected.label}</h3><div class="statline"><span>Income</span><strong>${money(selected.income)}</strong></div><div class="statline"><span>Expenses</span><strong>${money(selected.expense)}</strong></div><div class="statline"><span>Net</span><strong>${money(selected.net)}</strong></div></section>`;
 }
 function analytics(){
   const rows=yearTotals(state.reportYear), totals=rows.reduce((a,r)=>({income:a.income+r.income,expense:a.expense+r.expense}),{income:0,expense:0});
   const cash=totalAccountBalance(), savings=goalRecords().reduce((n,g)=>n+fundedSavings(g),0), lent=state.data.loans.reduce((n,l)=>n+loanOutstanding(l),0);
-  return layout(`<div class="page-head"><div><h1>Cash flow & assets</h1></div></div>${monthSwitcher()}${trendPanel()}<section class="card trend-summary"><h2>Recorded assets (all dates)</h2><div class="statline"><span>Accounts</span><strong>${money(cash)}</strong></div><div class="statline"><span>Separate savings envelopes</span><strong>${money(savings)}</strong></div><div class="statline"><span>Outstanding lending</span><strong>${money(lent)}</strong></div><div class="statline"><span>Total recorded assets</span><strong>${money(cash+savings+lent)}</strong></div><p class="muted">Excludes borrowed liabilities.</p></section><section class="card trend-summary annual-summary"><h2>Cash flow · ${state.reportYear} E.C.</h2><div class="statline"><span>Income</span><strong>${money(totals.income)}</strong></div><div class="statline"><span>Expenses</span><strong>${money(totals.expense)}</strong></div><div class="statline"><span>Net</span><strong>${money(totals.income-totals.expense)}</strong></div><button class="wallet-nav-row detail-view-link" data-action="annualMonths"><span class="wallet-nav-icon">${uiIcon('calendar')}</span><span class="wallet-nav-label">Monthly breakdown</span>${uiIcon('next')}</button></section><section class="card"><h2>Selected month budget</h2>${meter('Expenses',budgetNow().spent,budgetNow().total)}</section>`);
+  return layout(`<div class="page-head"><div><h1>Cash flow & assets</h1></div></div>${monthSwitcher()}${trendPanel()}<section class="card trend-summary"><h2>Recorded assets (all dates)</h2><div class="statline"><span>Accounts</span><strong>${money(cash)}</strong></div><div class="statline"><span>Separate savings envelopes</span><strong>${money(savings)}</strong></div><div class="statline"><span>Outstanding lending</span><strong>${money(lent)}</strong></div><div class="statline"><span>Total recorded assets</span><strong>${money(cash+savings+lent)}</strong></div><p class="muted">Excludes borrowed liabilities.</p></section><section class="card trend-summary annual-summary" data-month-region="annual"><h2>Cash flow · ${state.reportYear} E.C.</h2><div class="statline"><span>Income</span><strong>${money(totals.income)}</strong></div><div class="statline"><span>Expenses</span><strong>${money(totals.expense)}</strong></div><div class="statline"><span>Net</span><strong>${money(totals.income-totals.expense)}</strong></div><button class="wallet-nav-row detail-view-link" data-action="annualMonths"><span class="wallet-nav-icon">${uiIcon('calendar')}</span><span class="wallet-nav-label">Monthly breakdown</span>${uiIcon('next')}</button></section><section class="card" data-month-region="trend-budget"><h2>Selected month budget</h2>${meter('Expenses',budgetNow().spent,budgetNow().total)}</section>`);
 }
 function spending(){
  const t=currentMonthData(), cats=Object.entries(categoryExpenseTotals(state.reportYear,state.reportMonth)).sort((a,b)=>b[1]-a[1]);
@@ -339,8 +339,8 @@ function dashboard(){
     <section class="home-balance">
       <div class="home-balance-art" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="home-balance-top"><div class="home-balance-label">Available to spend <span class="balance-period">· All dates</span></div><div class="home-balance-value">${financialAmount(totalBalance)}</div>
-        <div class="balance-net ${privateAmounts?'masked':t.net<0?'negative':''}" aria-label="Selected month net">${uiIcon(privateAmounts?'netFlow':t.net<0?'fall':'rise')}<span>${privateAmounts?'':t.net>=0?'+':'−'}${money(Math.abs(t.net))}</span></div></div>
-      <div class="home-balance-flow">
+        <div data-month-region="home-net" class="balance-net ${privateAmounts?'masked':t.net<0?'negative':''}" aria-label="Selected month net">${uiIcon(privateAmounts?'netFlow':t.net<0?'fall':'rise')}<span>${privateAmounts?'':t.net>=0?'+':'−'}${money(Math.abs(t.net))}</span></div></div>
+      <div class="home-balance-flow" data-month-region="home-flow">
         ${[['income','Income','down',t.income],['expense','Expenses','up',t.expense]].map(([type,label,icon,value])=>`<button class="home-flow-item ${type}" data-breakdown="${type}" aria-label="Show ${label.toLowerCase()} breakdown"><span class="flow-icon">${uiIcon(icon)}</span><span class="flow-text"><strong>${financialAmount(value)}</strong><small>${label}</small></span></button>`).join('')}
       </div>
     </section>
@@ -350,7 +350,7 @@ function dashboard(){
     <section class="home-section">${homeSectionTitle('Quick actions')}<div class="home-quick-actions">
       ${[['expense','Expense','plus','data-action="addTx"'],['income','Income','plus','data-action="addIncome"'],['transfer','Transfer','transfer','data-action="addTransfer"'],['plan','Plan','calendar','data-page="plan"']].map(([tone,label,icon,attr])=>`<button class="home-quick ${tone}" ${attr}><span>${uiIcon(icon)}</span>${label}</button>`).join('')}
     </div></section>
-    <section class="home-section">${homeSectionTitle('Recent transactions','transactions')}
+    <section class="home-section" data-month-region="home-recent">${homeSectionTitle('Recent transactions','transactions')}
       ${recent.length?`<div class="home-recent-list">${recent.map(tx=>{const [icon,tone]=homeTxIcon(tx);return `<button class="home-recent-row" data-home-tx="${esc(tx.id)}"><span class="recent-icon ${tone}">${uiIcon(icon)}</span><span class="recent-text"><strong>${allocations(tx).map(s=>esc(categoryName(s.categoryId))+(tx.splits?.length?` (${money(s.amount)})`:'')).join(' · ')}</strong><small>${dateText(tx.date)} · ${esc(accountName(tx.accountId))}${tx.note?' · '+esc(tx.note):''}</small></span><span class="recent-amount ${tx.type==='income'?'income-text':'expense-text'}">${privateAmounts?'':tx.type==='income'||tx.amount<0?'+':'−'}${financialAmount(Math.abs(tx.amount))}</span>${uiIcon('next')}</button>`;}).join('')}</div>`:'<div class="empty">No transactions this month.</div>'}
     </section>`);
 }
@@ -405,7 +405,7 @@ function transactions(){
     <div class="entry-scope category-tabs" role="group" aria-label="Transaction date scope"><button aria-pressed="${f.scope==='month'}" class="${f.scope==='month'?'active':''}" data-tx-scope="month">${uiIcon('calendar')} By month</button><button aria-pressed="${f.scope==='all'}" class="${f.scope==='all'?'active':''}" data-tx-scope="all">${uiIcon('history')} All time</button></div>
     ${f.scope==='month'?homeMonthSwitcher():''}
     <div class="entry-search-row"><div class="category-search entry-search">${uiIcon('search')}<input type="search" aria-label="Search transactions" id="txSearch" placeholder="Search entries" value="${esc(f.q)}"></div><button class="entry-filter-button ${count?'active':''}" data-entry-filters>${uiIcon('settings')}<span>Filters</span>${count?`<small>${count}</small>`:''}</button></div>
-    <div id="txListContainer">${txListHTML()}</div>`);
+    <div id="txListContainer" data-month-region="entries">${txListHTML()}</div>`);
 }
 function entryFilterModal(){
   const f=state.txFilter;
@@ -654,12 +654,12 @@ function plan(){
   const rows=[...b.rows].sort((a,b)=>b.spent-a.spent);
   return layout(`<div class="manage-heading"><h1>Budget</h1><button class="btn manage-primary" data-action="editBudget">${uiIcon('settings')} Set limits</button></div>
     ${homeMonthSwitcher()}
-    <section class="budget-hero"><div class="budget-hero-top"><span>Monthly spending</span>${uiIcon('chart')}</div><strong class="budget-hero-amount">${money(b.spent)}</strong>
+    <section class="budget-hero" data-month-region="budget-summary"><div class="budget-hero-top"><span>Monthly spending</span>${uiIcon('chart')}</div><strong class="budget-hero-amount">${money(b.spent)}</strong>
       ${b.total?`<div class="budget-hero-limit"><span>Budget <strong>${money(b.total)}</strong></span><span>${privateAmounts?'••••':Math.round(b.spent/b.total*100)+'%'} used</span></div>${budgetProgress(b.spent,b.total)}<div class="budget-remaining ${!privateAmounts&&remaining<0?'over':''}"><span>${!privateAmounts&&remaining<0?'Over budget':'Remaining'}</span><strong>${money(Math.abs(remaining))}</strong></div>`:`<div class="budget-unset"><span>No monthly limit</span><button class="budget-inline-action" data-action="editBudget">Set a limit ${uiIcon('next')}</button></div>`}
     </section>
     <div class="budget-section-head"><h2>Category spending</h2><button class="account-text-button" data-copy-budget>${uiIcon('history')} Copy previous month</button></div>
-    <section class="budget-list">${rows.length?rows.map(r=>{const c=categoryObj(r.categoryId),context=categoryContext(c);return `<div class="budget-list-row"><div class="budget-row-main">${categoryTile(c)}<div class="category-row-text"><strong>${esc(c?.name||'Unknown category')}</strong>${context?`<small>${esc(context)}</small>`:''}</div><div class="budget-row-values"><strong>${money(r.spent)}</strong><small>${r.limit?'of '+money(r.limit):'No limit'}</small></div></div>${r.limit?budgetProgress(r.spent,r.limit):''}</div>`;}).join(''):'<div class="management-empty">No spending or category limits this month.</div>'}</section>
-    ${parents.length?`<div class="budget-section-head"><h2>Parent totals</h2><small>Includes subcategories</small></div><section class="budget-list">${parents.map(c=>`<div class="budget-list-row"><div class="budget-row-main">${categoryTile(c)}<div class="category-row-text"><strong>${esc(c.name)}</strong>${categoryContext(c)?`<small>${esc(categoryContext(c))}</small>`:''}</div><strong>${money(categoryRollup(c.id,state.data.categories,spent))}</strong></div></div>`).join('')}</section>`:''}`);
+    <section class="budget-list" data-month-region="budget-rows">${rows.length?rows.map(r=>{const c=categoryObj(r.categoryId),context=categoryContext(c);return `<div class="budget-list-row"><div class="budget-row-main">${categoryTile(c)}<div class="category-row-text"><strong>${esc(c?.name||'Unknown category')}</strong>${context?`<small>${esc(context)}</small>`:''}</div><div class="budget-row-values"><strong>${money(r.spent)}</strong><small>${r.limit?'of '+money(r.limit):'No limit'}</small></div></div>${r.limit?budgetProgress(r.spent,r.limit):''}</div>`;}).join(''):'<div class="management-empty">No spending or category limits this month.</div>'}</section>
+    ${parents.length?`<div class="budget-section-head"><h2>Parent totals</h2><small>Includes subcategories</small></div><section class="budget-list" data-month-region="budget-parents">${parents.map(c=>`<div class="budget-list-row"><div class="budget-row-main">${categoryTile(c)}<div class="category-row-text"><strong>${esc(c.name)}</strong>${categoryContext(c)?`<small>${esc(categoryContext(c))}</small>`:''}</div><strong>${money(categoryRollup(c.id,state.data.categories,spent))}</strong></div></div>`).join('')}</section>`:''}`);
 }
 function budgetEditor(){
   const saved=findBudget(state.reportYear,state.reportMonth),cats=state.data.categories.filter(c=>c.type==='expense');
@@ -875,7 +875,7 @@ function bindTxRowActions(){
   document.querySelectorAll('[data-edit-tx]').forEach(b=>b.onclick=()=>{ const tx=state.data.transactions.find(t=>t.id===b.dataset.editTx); state.modal={type:'tx', editId:tx.id, values:{...tx,type:tx.type,amount:tx.amount,categoryId:tx.categoryId,accountId:tx.accountId,note:tx.note||'',date:tx.date}}; render(); });
   document.querySelectorAll('[data-duplicate-tx]').forEach(b=>b.onclick=()=>{ const tx=state.data.transactions.find(t=>t.id===b.dataset.duplicateTx); state.modal={type:'tx', values:{...tx,type:tx.type,amount:tx.amount,categoryId:tx.categoryId,accountId:tx.accountId,note:tx.note||'',date:currentEthiopianDate()}}; render(); });
 }
-function refreshTxList(){ const c=document.querySelector('#txListContainer'); if(!c) return; c.innerHTML=txListHTML(); bindTxRowActions(); }
+function refreshTxList(){ cancelMonthTransition(); const c=document.querySelector('#txListContainer'); if(!c) return; c.innerHTML=txListHTML(); bindTxRowActions(); }
 
 let ringFrame=0;
 const RING_DURATION=1150;
@@ -917,15 +917,54 @@ function animateRing(previous,oldValue){
   }
   tick(start);
 }
-let renderId=0,returnFocus=null,walletMotion=false;
-async function render(){
+let renderId=0,returnFocus=null,walletMotion=false,monthTransition=null;
+const MONTH_DURATION=520;
+function cancelMonthTransition(){
+  const active=monthTransition;
+  monthTransition=null;
+  active?.skipTransition();
+  document.documentElement.classList.remove('month-transition');
+}
+// Only month-dependent content crossfades; controls and scroll position stay put.
+// Each new interaction cancels the previous snapshot, so fast taps never queue
+// animations or expose a stale snapshot when amounts are hidden.
+async function render({monthChange=false}={}){
   const id=++renderId;
+  cancelMonthTransition();
   if(state.modal&&!document.querySelector('.modal')){
     const active=document.activeElement;
     returnFocus=active?.matches('button')?{text:active.textContent,action:active.dataset.action,attrs:JSON.stringify(active.dataset)}:null;
   }
   await load();
   if(id!==renderId)return;
+  const samePage=document.querySelector('main')?.dataset.currentPage===state.page;
+  const crossfade=monthChange&&samePage&&!state.modal&&state.page!=='spending'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(crossfade&&typeof document.startViewTransition==='function'){
+    document.documentElement.classList.add('month-transition');
+    let transition;
+    try{
+      transition=document.startViewTransition(()=>{if(id===renderId)renderDOM({monthChange});});
+    }catch(_){
+      document.documentElement.classList.remove('month-transition');
+    }
+    if(transition){
+      monthTransition=transition;
+      const done=()=>{if(monthTransition===transition){monthTransition=null;document.documentElement.classList.remove('month-transition');}};
+      transition.ready.catch(()=>{}); // A skipped transition is normal during rapid switching.
+      transition.finished.then(done,done);
+      await transition.updateCallbackDone;
+      return;
+    }
+  }
+  renderDOM({monthChange});
+  if(crossfade){
+    // Older browsers: a subtle content-only reveal, no lateral slide or blank frame.
+    for(const el of document.querySelectorAll('main [data-month-region]')){
+      el.animate?.([{opacity:.72},{opacity:1}],{duration:MONTH_DURATION,easing:'cubic-bezier(.25,.1,.25,1)'});
+    }
+  }
+}
+function renderDOM({monthChange=false}={}){
   cancelAnimationFrame(ringFrame);
   const previous=new Map();
   if(!privateAmounts)for(const el of document.querySelectorAll('.spend-ring circle[data-spend-pick],.spend-ring circle[data-spend-ghost]')){
@@ -938,7 +977,9 @@ async function render(){
   const prior=document.querySelector('main');
   const trendScroll=prior?.dataset.currentPage===state.page?prior.querySelector('.trend-v2')?.scrollLeft:undefined;
   const samePage=prior?.dataset.currentPage===state.page;
-  const offset=samePage&&(!motionDirection||state.page==='spending')?prior.scrollTop:0;
+  const offset=samePage?prior.scrollTop:0;
+  const activeMonth=monthChange&&samePage?document.activeElement?.closest('.month-switcher'):null;
+  const monthFocus=activeMonth?(document.activeElement.id==='homeMonth'?'#homeMonth':document.activeElement.dataset.action==='prevMonth'?'[data-action=prevMonth]':'[data-action=nextMonth]'):null;
   const homeScroll=samePage?prior.querySelector('.home-wallet-scroll')?.scrollLeft:undefined;
   const backScroll=samePage?prior.querySelector('.wallet-back-stack')?.scrollTop:undefined;
   const oldWallets=new Map();
@@ -948,6 +989,7 @@ async function render(){
   $app.innerHTML=pageHTML();
   enhanceFormSheets();
   document.querySelector('main').scrollTop=offset;
+  if(monthFocus)document.querySelector(monthFocus)?.focus({preventScroll:true});
   const trend=document.querySelector('.trend-v2');
   if(trend&&trendScroll!==undefined)trend.scrollLeft=trendScroll;
   const homeRail=document.querySelector('.home-wallet-scroll');
@@ -964,7 +1006,6 @@ async function render(){
     document.querySelector('.wallet-front')?.focus({preventScroll:true});
     walletMotion=false;
   }
-  motionDirection=0;
   animateRing(previous,oldValue);
   bind();
   if(state.modal?.type==='tx')syncCategorySelect();
@@ -1006,7 +1047,8 @@ function bind(){
   document.querySelector('#homeMonth')?.addEventListener('change',e=>{
     const [y,m]=e.target.value.split('-').map(Number);
     const delta=(y-state.reportYear)*12+m-state.reportMonth;
-    state.reportYear=y;state.reportMonth=m;spendingPick=null;motionDirection=Math.sign(delta);render();
+    if(!delta)return;
+    state.reportYear=y;state.reportMonth=m;spendingPick=null;render({monthChange:true});
   });
   document.querySelectorAll('[data-home-wallet]').forEach(b=>b.onclick=()=>{state.walletSelectedId=b.dataset.homeWallet;state.page='accounts';render();});
   document.querySelectorAll('[data-wallet-select]').forEach(b=>b.onclick=()=>{

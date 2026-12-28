@@ -532,7 +532,7 @@ button:focus-visible,summary:focus-visible { outline:3px solid var(--brand-2); o
 :root{--bg:#f4f5f9;--card:#fff;--ink:#20242c;--muted:#606976;--brand:#0866d9;--brand-2:#0866d9;--line:#dce1e9;--good:#00875d;--bad:#c43b52;--chart-income:#00875d;--chart-expense:#c43b52;--shadow:0 4px 18px #20242c09;--soft:#e9edf4;--onbrand:#fff}
 html[data-theme=dark]{--bg:#181a17;--card:#272a25;--ink:#f5f6f1;--muted:#b4bbae;--brand:#c5f579;--brand-2:#c5f579;--line:#42483d;--good:#c5f579;--bad:#f3a9b5;--chart-income:#c5f579;--chart-expense:#f3a9b5;--soft:#373c33;--onbrand:#20271d}
 html,body{font-family:"Plus Jakarta Sans","Avenir Next","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
-.topbar,html[data-theme=dark] .topbar{background:var(--bg);border:0}.flag-accent{display:none}.card{border-radius:19px}.page-head h1{font-size:24px;font-weight:600}.card h2,.section-title h2{font-size:16px;font-weight:600}.row-title{font-size:14px;font-weight:500}.row-sub{font-size:13px}.kpi-value,.amount{font-weight:600}.balance-hero,html[data-theme=dark] .balance-hero{background:#343942;color:#fff;border:0}.balance-hero .row-sub,.balance-hero .eyebrow{color:#e3e6ed}.balance-hero-value{font-size:30px;font-weight:600}.balance-hero .btn{width:auto}.balance-hero .btn.secondary{background:#fff;color:#343942}html[data-theme=dark] .balance-hero{background:radial-gradient(ellipse at top right,#71934d,transparent 75%),#36532a}.btn,.floating-add,.brand-mark,html[data-theme=dark] .tab.active,html[data-theme=dark] .chip.active{background:var(--brand);color:var(--onbrand)}.btn.secondary,.chip,.tab,.icon-btn,html[data-theme=dark] .btn.secondary,html[data-theme=dark] .chip,html[data-theme=dark] .tab,html[data-theme=dark] .icon-btn{background:var(--soft);color:var(--ink);border-color:var(--line)}.btn,.chip,.tab,.icon-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:24px;font-weight:600}.nav,html[data-theme=dark] .nav{left:50%;right:auto;transform:translateX(-50%);width:min(520px,calc(100% - 16px));bottom:calc(8px + env(safe-area-inset-bottom,0px));padding:5px;gap:2px;border:1px solid var(--line);border-radius:30px;background:var(--card);box-shadow:var(--shadow)}.nav button{min-width:0;min-height:50px;font-size:11px;border-radius:24px;padding:5px 0}.nav button.active,html[data-theme=dark] .nav button.active{background:var(--soft);color:var(--brand)}.account-card{padding:12px}.account-card .amount{font-size:20px;white-space:normal}.account-card .row{gap:8px}.account-card .row-actions .chip{font-size:11px;padding:6px 9px}.kpi{border-left:1px solid var(--line)}.spend-ring{position:relative;width:min(240px,100%);aspect-ratio:1;margin:12px auto;display:grid;place-items:center;touch-action:pan-y}.spend-ring svg{width:100%;height:100%}.spend-ring circle{cursor:pointer}.ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}.ring-center strong{font-size:22px}.spend-ring>p{align-self:start;font-size:12px;color:var(--muted)}.selected-category{outline:2px solid var(--brand);border-radius:12px}.month-switcher{touch-action:pan-y}.month-motion .month-switcher,.month-motion .spend-ring{animation:month-in .28s ease-out}@keyframes month-in{from{opacity:.35;transform:translateX(var(--motion-dir))}to{opacity:1;transform:translateX(0)}}.private-amounts .annual-chart,.private-amounts .account-history-chart,.private-amounts .progress,.private-amounts .breakdown-bar,.private-amounts .mini-chart,.private-amounts .trend-tooltip{visibility:hidden}.private-amounts .good,.private-amounts .bad,.private-amounts .income-text,.private-amounts .expense-text{color:var(--muted)!important}.private-amounts .spend-ring{background:var(--soft);border-radius:50%}.month-switcher .month-label{min-width:0;font-weight:600}.month-switcher .icon-btn{flex:none}.page-head{flex-wrap:wrap}.modal{border-radius:24px}.modal-wrap .modal{animation:sheet-in .25s ease-out}@keyframes sheet-in{from{transform:translateY(16px);opacity:.5}to{transform:translateY(0);opacity:1}}@media(max-width:430px){.nav button{font-size:10px}.balance-hero-value{font-size:30px}.grid.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid.kpis .net{grid-column:1/-1}.amount{white-space:normal;overflow-wrap:anywhere}.month-switcher{max-width:100%}.home-actions{gap:6px}.top-actions{gap:4px}.brand{gap:5px}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.topbar,html[data-theme=dark] .topbar{background:var(--bg);border:0}.flag-accent{display:none}.card{border-radius:19px}.page-head h1{font-size:24px;font-weight:600}.card h2,.section-title h2{font-size:16px;font-weight:600}.row-title{font-size:14px;font-weight:500}.row-sub{font-size:13px}.kpi-value,.amount{font-weight:600}.balance-hero,html[data-theme=dark] .balance-hero{background:#343942;color:#fff;border:0}.balance-hero .row-sub,.balance-hero .eyebrow{color:#e3e6ed}.balance-hero-value{font-size:30px;font-weight:600}.balance-hero .btn{width:auto}.balance-hero .btn.secondary{background:#fff;color:#343942}html[data-theme=dark] .balance-hero{background:radial-gradient(ellipse at top right,#71934d,transparent 75%),#36532a}.btn,.floating-add,.brand-mark,html[data-theme=dark] .tab.active,html[data-theme=dark] .chip.active{background:var(--brand);color:var(--onbrand)}.btn.secondary,.chip,.tab,.icon-btn,html[data-theme=dark] .btn.secondary,html[data-theme=dark] .chip,html[data-theme=dark] .tab,html[data-theme=dark] .icon-btn{background:var(--soft);color:var(--ink);border-color:var(--line)}.btn,.chip,.tab,.icon-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:24px;font-weight:600}.nav,html[data-theme=dark] .nav{left:50%;right:auto;transform:translateX(-50%);width:min(520px,calc(100% - 16px));bottom:calc(8px + env(safe-area-inset-bottom,0px));padding:5px;gap:2px;border:1px solid var(--line);border-radius:30px;background:var(--card);box-shadow:var(--shadow)}.nav button{min-width:0;min-height:50px;font-size:11px;border-radius:24px;padding:5px 0}.nav button.active,html[data-theme=dark] .nav button.active{background:var(--soft);color:var(--brand)}.account-card{padding:12px}.account-card .amount{font-size:20px;white-space:normal}.account-card .row{gap:8px}.account-card .row-actions .chip{font-size:11px;padding:6px 9px}.kpi{border-left:1px solid var(--line)}.spend-ring{position:relative;width:min(240px,100%);aspect-ratio:1;margin:12px auto;display:grid;place-items:center;touch-action:pan-y}.spend-ring svg{width:100%;height:100%}.spend-ring circle{cursor:pointer}.ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}.ring-center strong{font-size:22px}.spend-ring>p{align-self:start;font-size:12px;color:var(--muted)}.selected-category{outline:2px solid var(--brand);border-radius:12px}.month-switcher{touch-action:pan-y}.private-amounts .annual-chart,.private-amounts .account-history-chart,.private-amounts .progress,.private-amounts .breakdown-bar,.private-amounts .mini-chart,.private-amounts .trend-tooltip{visibility:hidden}.private-amounts .good,.private-amounts .bad,.private-amounts .income-text,.private-amounts .expense-text{color:var(--muted)!important}.private-amounts .spend-ring{background:var(--soft);border-radius:50%}.month-switcher .month-label{min-width:0;font-weight:600}.month-switcher .icon-btn{flex:none}.page-head{flex-wrap:wrap}.modal{border-radius:24px}.modal-wrap .modal{animation:sheet-in .25s ease-out}@keyframes sheet-in{from{transform:translateY(16px);opacity:.5}to{transform:translateY(0);opacity:1}}@media(max-width:430px){.nav button{font-size:10px}.balance-hero-value{font-size:30px}.grid.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid.kpis .net{grid-column:1/-1}.amount{white-space:normal;overflow-wrap:anywhere}.month-switcher{max-width:100%}.home-actions{gap:6px}.top-actions{gap:4px}.brand{gap:5px}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .trend-v2{display:flex;overflow-x:auto;gap:6px;height:170px;padding:8px 0}.trend-v2 button{flex:1 0 44px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border:0;background:transparent;color:var(--ink);min-width:44px}.trend-v2 i{display:block;width:22px;background:var(--line);border-radius:7px;min-height:2px}.trend-v2 button[aria-pressed=true] i{background:var(--brand)}.trend-v2 small{font-size:10px;white-space:nowrap}
 /* Preview 2: Midnight Violet and compact wallet layout. */
 html[data-theme=dark]{--bg:#101116;--card:#1c1e27;--ink:#f5f5f7;--muted:#a8adbf;--brand:#b8adff;--brand-2:#b8adff;--line:#333644;--good:#6dddb0;--bad:#ffa0b3;--chart-income:#6dddb0;--chart-expense:#ffa0b3;--soft:#282a36;--onbrand:#101116;--shadow:0 5px 20px #0002}
@@ -555,7 +555,6 @@ html{scroll-padding-bottom:calc(100px + env(safe-area-inset-bottom))}
 .app-shell main{padding-bottom:calc(130px + env(safe-area-inset-bottom))}
 .modal{max-height:90dvh;overflow-y:auto;overscroll-behavior:contain}
 :focus-visible{outline:3px solid var(--primary,currentColor);outline-offset:2px}
-.month-motion>:not(.page-head){animation:month-in .28s ease-out}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 /* Reserve space for navigation instead of covering the scrolling ledger. */
 .app-shell{display:flex;flex-direction:column;height:100dvh;min-height:0;padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -589,8 +588,6 @@ html:not([data-theme=dark]){--gold:#d98a16}
 .trend-summary p.muted{font-size:12px;line-height:1.5;margin:12px 0 0}
 .annual-months{margin-top:12px}
 .annual-months summary{font-size:13px;color:var(--brand);background:var(--soft);border:0}
-main[data-current-page=spending].month-motion>*{animation:none}
-main[data-current-page=spending].month-motion .month-switcher,main[data-current-page=spending].month-motion .spend-ring{animation:none}
 .spend-ring circle{transition:none}
 
 /* Readable balance metadata and concise card copy. */
@@ -831,7 +828,6 @@ main:is([data-current-page="accountHistory"],[data-current-page="accountManage"]
 /* Unified management views and focused, mobile-first form sheets. */
 [hidden]{display:none!important}
 main:is([data-current-page="plan"],[data-current-page="categories"]){width:min(620px,100%);padding:8px 14px 24px;overflow-x:hidden}
-main:is([data-current-page="plan"],[data-current-page="categories"]) .back-link{display:inline-flex;align-items:center;gap:5px;background:transparent;border:0;color:var(--brand);padding:4px 0;min-height:36px;font-size:13px;margin-bottom:12px;box-shadow:none}
 .manage-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 17px}
 .manage-heading h1{font-size:27px;line-height:1.15;letter-spacing:-.8px;font-weight:750;margin:0}
 .manage-primary{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;border-radius:14px;font-size:12px;padding:9px 13px;white-space:nowrap;font-weight:700}
@@ -970,10 +966,6 @@ html body .home-month-switcher select#homeMonth:focus{
 main:is([data-current-page="goals"],[data-current-page="recurring"],[data-current-page="loans"]){
   width:min(620px,100%);padding:8px 14px 24px;overflow-x:hidden
 }
-main:is([data-current-page="goals"],[data-current-page="recurring"],[data-current-page="loans"]) .back-link{
-  display:inline-flex;align-items:center;gap:5px;background:transparent;border:0;color:var(--brand);
-  padding:4px 0;min-height:36px;font-size:13px;margin-bottom:12px;box-shadow:none
-}
 main:is([data-current-page="goals"],[data-current-page="recurring"],[data-current-page="loans"]) .manage-heading{align-items:center;margin-bottom:17px}
 main:is([data-current-page="goals"],[data-current-page="recurring"],[data-current-page="loans"]) .manage-heading h1{flex:1;min-width:0}
 .planning-summary{
@@ -1054,10 +1046,6 @@ main:is([data-current-page="goals"],[data-current-page="recurring"],[data-curren
 /* Entries and management screens: shared cards, controls and approved theme tokens. */
 main:is([data-current-page="transactions"],[data-current-page="more"],[data-current-page="templates"],[data-current-page="backup"],[data-current-page="settings"]){
   width:min(620px,100%);padding:8px 14px 24px;overflow-x:hidden
-}
-main:is([data-current-page="templates"],[data-current-page="backup"],[data-current-page="settings"]) .back-link{
-  display:inline-flex;align-items:center;gap:5px;background:transparent;border:0;color:var(--brand);
-  padding:4px 0;min-height:36px;font-size:13px;margin-bottom:12px;box-shadow:none
 }
 main:is([data-current-page="templates"],[data-current-page="backup"]) .manage-heading h1{flex:1;min-width:0;overflow-wrap:normal}
 main[data-current-page="transactions"]{padding-bottom:72px}
@@ -1199,3 +1187,40 @@ main[data-current-page="more"] .planning-section-head:first-of-type{margin-top:1
   .template-head{gap:6px}.template-amount>strong{font-size:14px}.template-actions{gap:6px}
   .theme-picker{gap:7px}.theme-choice{padding:6px}
 }
+
+/* Month navigation: a content-only crossfade, never move the month selector,
+   search, back button or tabs. A new interaction skips an in-flight snapshot. */
+html.month-transition [data-month-region="home-net"]{view-transition-name:month-home-net}
+html.month-transition [data-month-region="home-flow"]{view-transition-name:month-home-flow}
+html.month-transition [data-month-region="home-recent"]{view-transition-name:month-home-recent}
+html.month-transition [data-month-region="entries"]{view-transition-name:month-entries}
+html.month-transition [data-month-region="budget-summary"]{view-transition-name:month-budget-summary}
+html.month-transition [data-month-region="budget-rows"]{view-transition-name:month-budget-rows}
+html.month-transition [data-month-region="budget-parents"]{view-transition-name:month-budget-parents}
+html.month-transition [data-month-region="trends"]{view-transition-name:month-trends}
+html.month-transition [data-month-region="annual"]{view-transition-name:month-annual}
+html.month-transition [data-month-region="trend-budget"]{view-transition-name:month-trend-budget}
+html.month-transition::view-transition{pointer-events:none}
+html.month-transition::view-transition-group(*){animation:none}
+html.month-transition::view-transition-old(*){animation:month-content-out 520ms cubic-bezier(.42,0,.58,1) both}
+html.month-transition::view-transition-new(*){animation:month-content-in 520ms cubic-bezier(.42,0,.58,1) both}
+html.month-transition::view-transition-old(root){animation:none;opacity:0}
+html.month-transition::view-transition-new(root){animation:none;opacity:1}
+@keyframes month-content-out{from{opacity:1}to{opacity:0}}
+@keyframes month-content-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){
+  html.month-transition::view-transition-group(*),html.month-transition::view-transition-old(*),html.month-transition::view-transition-new(*){animation:none!important}
+}
+/* Shared, intrinsically sized back pill. Keep the label and icon inside it
+   even with font scaling, small screens and the dark secondary-button rules. */
+html body .app-shell main .back-link,
+html body .app-shell main .account-back{
+  display:inline-flex;align-items:center;justify-content:center;flex:none;justify-self:start;
+  width:max-content;min-width:max-content;max-width:100%;min-height:44px;height:auto;
+  padding:10px 15px;gap:8px;margin:0 0 12px;border:1px solid var(--line);
+  border-radius:999px;background:var(--soft);color:var(--ink);box-shadow:none;
+  font-size:13px;font-weight:600;line-height:1.4;white-space:nowrap;box-sizing:border-box
+}
+html body .app-shell main .account-back{margin-bottom:0}
+html body .app-shell main :is(.back-link,.account-back)>.ui-icon{flex:none;width:19px;height:19px}
+html body .app-shell main :is(.back-link,.account-back)>span{flex:none;white-space:nowrap}
