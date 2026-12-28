@@ -271,3 +271,6 @@ Porcelain and Olive themes, floating navigation, session-only amount masking, Sp
 
 ### Preview 2
 Midnight Violet dark theme and Porcelain light theme. Amounts start hidden; use the eye icon to reveal them. Tap a wallet to expand its management actions and history.
+
+### Preview 4 release hardening
+Ordinary ledger changes cannot worsen a shortfall in an account with reserved savings. Release the relevant goal funds first. Existing shortfalls can be repaired. This guard uses current recorded balances, not historical daily solvency. Explicit restore/merge operations remain separate recovery paths. The update button creates a local recovery snapshot before activating the new service worker; also export an external backup before upgrading. Spending chart segments retained across periods animate along with the central amount; reduced-motion settings disable animation. Font bundling and full browser acceptance are pending.

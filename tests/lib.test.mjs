@@ -142,3 +142,18 @@ test('reserve and transfer preserve total assets and isolate savings locations',
  const p=backup();p.backupVersion=6;p.data.settings.push(g);assert.deepEqual(validateBackup(p),[]);p.backupVersion=5;assert.ok(validateBackup(p).length);
  assert.throws(()=>validateGoal({...g,movements:[...g.movements,{mode:'reserve',accountId:'acc_b',amount:-100,date:date(1,4)}]}));
 });
+
+test('reserved funds guard blocks worsening shortfall and permits release',async()=>{
+ const {assertReservedFunds}=await import('../lib.js');
+ const d={accounts:[{id:'a',name:'Cash',openingBalance:100}],transactions:[],loans:[],transfers:[],adjustments:[],settings:[{id:'goal_test',name:'Goal',target:100,movements:[{amount:80,accountId:'a',mode:'reserve',date:{year:2019,month:1,day:1}}]}]};
+ const after=structuredClone(d);after.transactions.push({accountId:'a',type:'expense',amount:21});
+ assert.throws(()=>assertReservedFunds(d,after),/reserved savings/);
+ after.transactions[0].amount=20;assert.doesNotThrow(()=>assertReservedFunds(d,after));
+});
+
+test('transfer-funded savings guard protects destination and allows partial repair',async()=>{
+ const {assertReservedFunds}=await import('../lib.js');
+ const d={accounts:[{id:'a',name:'Cash',openingBalance:100},{id:'b',name:'Bank',openingBalance:0}],transactions:[],loans:[],transfers:[],adjustments:[],settings:[{id:'goal_test',movements:[{amount:80,accountId:'a',savingsAccountId:'b',mode:'transfer',date:{year:2019,month:1,day:1}}]}]};
+ const after=structuredClone(d);after.transfers.push({fromAccountId:'b',toAccountId:'a',amount:1});assert.throws(()=>assertReservedFunds(d,after),/reserved savings/);
+ const repair=structuredClone(after);repair.transactions.push({accountId:'b',type:'income',amount:1});assert.doesNotThrow(()=>assertReservedFunds(after,repair));
+});

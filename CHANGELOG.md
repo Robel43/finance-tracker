@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-preview.4
+- Guard ledger writes against worsening reserved-fund shortfalls; wait for IndexedDB commit.
+- Animate retained donut categories and central amount; mask immediately.
+- Save recovery snapshot before in-app update.
+- Font bundling and browser acceptance remain pending.
+
 ## 2.0.0-preview.3
 - Separate savings from income, expenses and expense budgets; add reserve and account-transfer modes. Preserve historical envelope balances. Backup v6.
 - Browser regression and remaining UI motion/font work pending.

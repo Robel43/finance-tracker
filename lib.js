@@ -154,3 +154,18 @@ export function mergeBackupData(current,incoming){
   for(const s of STORES){const rows=new Map((current[s]||[]).map(r=>[r.id,r]));for(const r of incoming[s]||[]){if(rows.has(r.id)&&JSON.stringify(canonical(rows.get(r.id)))!==JSON.stringify(canonical(r)))throw Error(`Conflict in ${s}: ${r.id}`);rows.set(r.id,r);}result[s]=[...rows.values()];}
   const errors=validateBackup({backupVersion:6,calendar:'ethiopian',data:result});if(errors.length)throw Error(errors.join('\n'));return result;
 }
+
+// Compare the complete ledger before and after a mutation. Existing shortfalls
+// may be repaired but must not be worsened while funds are reserved.
+export function assertReservedFunds(before, after){
+  const free=(d,id)=>{
+    let n=Number(d.accounts.find(a=>a.id===id)?.openingBalance||0);
+    for(const t of d.transactions) if(t.accountId===id)n+=(t.type==='income'?1:-1)*Number(t.amount);
+    for(const l of d.loans){if(l.accountId===id)n-=Number(l.amount);for(const r of l.repayments||[])if(r.accountId===id)n+=Number(r.amount);}
+    for(const t of d.transfers){if(t.fromAccountId===id)n-=Number(t.amount);if(t.toAccountId===id)n+=Number(t.amount);}
+    return toCents(n+adjustmentTotal(d.adjustments,id)+savingsAccountDelta(d.settings,id)-reservedSavings(d.settings,id));
+  };
+  for(const a of after.accounts){
+    if(reservedSavings(after.settings,a.id)>0 && free(after,a.id)<Math.min(0,free(before,a.id)))throw Error('This change would consume reserved savings in '+a.name+'. Release savings first.');
+  }
+}
