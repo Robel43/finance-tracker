@@ -169,3 +169,16 @@ export function assertReservedFunds(before, after){
     if(reservedSavings(after.settings,a.id)>0 && free(after,a.id)<Math.min(0,free(before,a.id)))throw Error('This change would consume reserved savings in '+a.name+'. Release savings first.');
   }
 }
+
+// Used inside the same IndexedDB transaction as the mutation.
+export function assertUnchanged(expected, current){
+  if(expected!==JSON.stringify(current)){
+    throw Error('This record changed in another window. Nothing was saved. Close the form, review the latest record and try again.');
+  }
+}
+
+export function csvCell(value){
+  const text=String(value);
+  const prefix=typeof value==='string' && /^[\s\uFEFF]*[=+@-]/u.test(text)?"'":"";
+  return '"'+prefix+text.replaceAll('"','""')+'"';
+}

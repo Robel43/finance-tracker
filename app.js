@@ -1,5 +1,6 @@
+import {assertUnchanged, csvCell} from './lib.js';
 import { assertReservedFunds, STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents, findDuplicate, budgetSummary, allocations, validateSplit, categoryPath, categoryMatches, categoryRollup, groupConversion, validateGoal, goalProgress, SAVINGS_CATEGORY, savingsEntries, savingsAccountDelta, fundedSavings, reservedSavings, recurringDate, recurringId, validateRecurring, nextRecurring, mergeBackupData } from './lib.js';
-const APP_VERSION = '2.0.0-preview.4';
+const APP_VERSION = '2.0.0-preview.5';
 const IS_BETA = document.documentElement.dataset.channel === 'beta';
 const MONTHS = ['መስከረም','ጥቅምት','ኅዳር','ታኅሣሥ','ጥር','የካቲት','መጋቢት','ሚያዝያ','ግንቦት','ሰኔ','ሐምሌ','ነሐሴ','ጳጉሜ'];
 const MONTHS_EN = ['Meskerem','Tikimt','Hidar','Tahsas','Tir','Yekatit','Megabit','Miazia','Ginbot','Sene','Hamle','Nehase','Pagumen'];
@@ -59,17 +60,23 @@ function openDB(){
     req.onblocked=()=>tell('Close other BirrTrack windows or tabs to finish updating.');
   });
 }
-async function storeOp(store, mode, fn){
+let editBaseline=null;
+async function storeOp(store, mode, fn, key){
+  // Capture the version seen by the editor before yielding to other callers.
+  const check=key!==undefined&&editBaseline?.[store]&&key!=='prefs';
+  const expected=check?editBaseline[store].get(key):undefined;
   const conn=await openDB();
   const guarded=mode==='readwrite'&&['transactions','loans','transfers','accounts','adjustments','settings'].includes(store);
   return new Promise((resolve,reject)=>{
     const tx=conn.transaction(guarded?STORES:[store],mode);let result, failure;
     tx.oncomplete=()=>{conn.close();resolve(result);};tx.onabort=()=>{conn.close();reject(failure||tx.error||Error('Database change cancelled'));};
-    const run=()=>{try{const req=fn(tx.objectStore(store));req.onsuccess=()=>{result=req.result;if(guarded){const after={};let left=STORES.length;for(const k of STORES){const r=tx.objectStore(k).getAll();r.onsuccess=()=>{after[k]=r.result;if(!--left){try{assertReservedFunds(before,after);}catch(e){failure=e;tx.abort();}}};}}};}catch(e){failure=e;tx.abort();}};
+    const run=()=>{try{
+      if(check)assertUnchanged(expected,before[store].find(row=>row.id===key));
+      const req=fn(tx.objectStore(store));req.onsuccess=()=>{result=req.result;if(guarded){const after={};let left=STORES.length;for(const k of STORES){const r=tx.objectStore(k).getAll();r.onsuccess=()=>{after[k]=r.result;if(!--left){try{assertReservedFunds(before,after);}catch(e){failure=e;tx.abort();}}};}}};}catch(e){failure=e;tx.abort();}};
     const before={};if(guarded){let left=STORES.length;for(const k of STORES){const r=tx.objectStore(k).getAll();r.onsuccess=()=>{before[k]=r.result;if(!--left)run();};}}else run();
   });
 }
-const db = { all:s=>storeOp(s,'readonly',o=>o.getAll()), put:(s,v)=>storeOp(s,'readwrite',o=>o.put(v)), del:(s,k)=>storeOp(s,'readwrite',o=>o.delete(k)), clear:s=>storeOp(s,'readwrite',o=>o.clear()) };
+const db = { all:s=>storeOp(s,'readonly',o=>o.getAll()), put:(s,v)=>storeOp(s,'readwrite',o=>o.put(v),v.id), del:(s,k)=>storeOp(s,'readwrite',o=>o.delete(k),k), clear:s=>storeOp(s,'readwrite',o=>o.clear()) };
 
 // One IndexedDB transaction: either every store is replaced or nothing changes.
 async function restoreAll(data){
@@ -102,7 +109,7 @@ async function snapshotOp(mode,fn){
 }
 const listSnapshots=async()=>(await snapshotOp('readonly',o=>o.getAll())).sort((a,b)=>b.id-a.id);
 async function takeSnapshot(reason){
-  const data={}; for(const s of STORES) data[s]=await db.all(s);
+  const data=await readLedger();
   await snapshotOp('readwrite',o=>o.put({id:Date.now(),reason,data}));
   for(const old of (await listSnapshots()).slice(3)) await snapshotOp('readwrite',o=>o.delete(old.id));
 }
@@ -154,9 +161,30 @@ async function seed(){
     ].map(([name,type,emoji])=>({id:`cat_${name.toLowerCase().replace(/\s/g,'_')}`,name,type,emoji}))) await db.put('categories',c);
   }
 }
+// One consistent cross-store view for navigation, snapshots and exports.
+async function readLedger(){
+  const conn=await openDB();
+  try{
+    return await new Promise((resolve,reject)=>{
+      const tx=conn.transaction(STORES,'readonly'), data={};
+      for(const key of STORES){
+        const req=tx.objectStore(key).getAll();
+        req.onsuccess=()=>{data[key]=req.result;};
+      }
+      tx.oncomplete=()=>resolve(data);
+      tx.onabort=()=>reject(tx.error||Error('Could not read ledger'));
+    });
+  }finally{conn.close();}
+}
 async function load(){
-  const [transactions,loans,transfers,accounts,categories,settings,templates,adjustments]=await Promise.all(STORES.map(s=>db.all(s)));
-  state.data={transactions,loans,transfers,accounts,categories,settings,templates,adjustments};
+  const data=await readLedger();
+  state.data=data;
+  if(!state.modal||!editBaseline){
+    editBaseline={};
+    for(const store of ['settings','loans','transactions','accounts','transfers','adjustments']){
+      editBaseline[store]=new Map(data[store].map(row=>[row.id,JSON.stringify(row)]));
+    }
+  }
   state.data.snapshots=await listSnapshots().catch(()=>[]);
 }
 function accountName(idv){ return state.data.accounts.find(a=>a.id===idv)?.name || 'Unknown'; }
@@ -229,7 +257,7 @@ function changeMonth(delta){
 }
 function toast(msg){ state.toast=msg; render(); setTimeout(()=>{state.toast=null;document.querySelector('.toast')?.remove();},1800); }
 
-const uiPaths={home:'M3 10l9-7 9 7v10H5V10 M9 20v-7h6v7',entries:'M6 3h12v18H6z M9 7h6 M9 11h6 M9 15h4',wallet:'M3 6h18v14H3z M15 11h6v5h-6z',chart:'M12 3v9h9 A9 9 0 1 1 12 3z M15 2v7h7 A9 9 0 0 0 15 2z',menu:'M4 6h16 M4 12h16 M4 18h16',eye:'M2 12q10-14 20 0-10 14-20 0 M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6',off:'M3 3l18 18 M10 5q7-2 12 7l-3 4 M6 6l-4 6q5 9 14 6',sun:'M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2',moon:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11',next:'M9 5l7 7-7 7',back:'M19 12H5l6-6 M5 12l6 6',plus:'M12 5v14 M5 12h14',transfer:'M3 7h17l-4-4 M20 17H3l4 4'};
+const uiPaths={rise:'M3 18l7-7 4 4 7-9 M14 6h7v7',fall:'M3 6l7 7 4-4 7 9 M14 18h7v-7',netFlow:'M4 8h16M4 16h16',home:'M3 10l9-7 9 7v10H5V10 M9 20v-7h6v7',entries:'M6 3h12v18H6z M9 7h6 M9 11h6 M9 15h4',wallet:'M3 6h18v14H3z M15 11h6v5h-6z',chart:'M12 3v9h9 A9 9 0 1 1 12 3z M15 2v7h7 A9 9 0 0 0 15 2z',menu:'M4 6h16 M4 12h16 M4 18h16',eye:'M2 12q10-14 20 0-10 14-20 0 M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6',off:'M3 3l18 18 M10 5q7-2 12 7l-3 4 M6 6l-4 6q5 9 14 6',sun:'M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2',moon:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11',next:'M9 5l7 7-7 7',back:'M19 12H5l6-6 M5 12l6 6',plus:'M12 5v14 M5 12h14',transfer:'M3 7h17l-4-4 M20 17H3l4 4'};
 function uiIcon(name){return `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${uiPaths[name]}"/></svg>`;}
 function layout(content){
   const nav=[['dashboard','home','Home'],['transactions','entries','Entries'],['accounts','wallet','Accounts'],['compare','chart','Insights'],['more','menu','More']];
@@ -242,7 +270,7 @@ function layout(content){
     ${state.modal?modalHTML():''}${state.toast?`<div class="toast">${esc(state.toast)}</div>`:''}
   </div>`;
 }
-function monthSwitcher(){ return `<div class="month-switcher"><button class="icon-btn" data-action="prevMonth">‹</button><div class="month-label">${MONTHS[state.reportMonth-1]} ${state.reportYear}${state.reportMonth===12?' + ጳጉሜ':''}</div><button class="icon-btn" data-action="nextMonth">›</button></div>`; }
+function monthSwitcher(){ return `<div class="month-switcher"><button class="icon-btn" aria-label="Previous month" data-action="prevMonth">‹</button><div class="month-label">${MONTHS[state.reportMonth-1]} ${state.reportYear}${state.reportMonth===12?' + ጳጉሜ':''}</div><button class="icon-btn" aria-label="Next month" data-action="nextMonth">›</button></div>`; }
 
 function trendPanel(){
  const t=currentMonthData(), days=daysInEthMonth(state.reportYear,state.reportMonth)+(state.reportMonth===12?daysInEthMonth(state.reportYear,13):0);
@@ -259,7 +287,7 @@ function spending(){
  const t=currentMonthData(), cats=Object.entries(categoryExpenseTotals(state.reportYear,state.reportMonth)).sort((a,b)=>b[1]-a[1]);
  const positive=cats.filter(x=>x[1]>0), total=positive.reduce((n,x)=>n+x[1],0), colors=currentTheme()==='dark'?['#B8ADFF','#75B9FF','#6DDDB0','#FFB78B','#F5A0C8']:['#0866d9','#00875d','#d98a16','#8259da','#47b9cf'];let offset=0;
  const selected=cats.find(x=>x[0]===spendingPick), info=financialInsights(state.reportYear,state.reportMonth);
- return layout(`<div class="page-head"><div><h1>Spending</h1><p>Monthly statistics</p></div>${monthSwitcher()}</div><section class="card"><div class="spend-ring">${privateAmounts?'<p>Financial data hidden</p>':`<svg viewBox="0 0 220 220" aria-label="Positive expense categories">${positive.map(([id,v],i)=>{const share=v/total*100,o=offset;offset+=share;return `<circle cx="110" cy="110" r="88" pathLength="100" fill="none" stroke="${colors[i%colors.length]}" data-spend-pick="${esc(id)}" role="button" tabindex="0" aria-label="${esc(categoryName(id))}" stroke-linecap="round" stroke-width="${selected?.[0]===id?24:19}" stroke-dasharray="${Math.max(0,share-4)} ${101-Math.max(0,share)}" stroke-dashoffset="${-o}" transform="rotate(-90 110 110)" opacity="${!selected||selected[0]===id?1:.25}"/>`;}).join('')}</svg>`}<div class="ring-center"><small>${selected?categoryLabel(selected[0]):'Net expenses'}</small><strong data-ring-value="${privateAmounts?'':selected?selected[1]:t.expense}">${money(selected?selected[1]:t.expense)}</strong></div></div><p class="muted">Savings movements are excluded from spending.</p>${cats.map(([id,v],i)=>`<button class="menu-row ${selected?.[0]===id?'selected-category':''}" data-spend-pick="${esc(id)}" aria-pressed="${selected?.[0]===id}"><span>${categoryLabel(id)}</span><strong>${money(v)}</strong></button>`).join('')}<button class="btn secondary" data-spend-history>View ${selected?'category':'monthly'} entries</button></section>${budgetCard()}<section class="card"><h2>Monthly context</h2><div class="statline"><span>Net savings this month</span><strong>${money(t.saved)}</strong></div><div class="statline"><span>Change from previous month</span><strong>${money(t.expense-info.prev.expense)}</strong></div><div class="statline"><span>Highest spending</span><strong>${info.biggest?categoryLabel(info.biggest[0])+' · '+money(info.biggest[1]):'None'}</strong></div></section>${goalsCard()}`);
+ return layout(`<div class="page-head"><div><h1>Spending</h1><p>Monthly statistics</p></div>${monthSwitcher()}</div><section class="card"><div class="spend-ring">${privateAmounts?'<p>Financial data hidden</p>':`<svg viewBox="0 0 220 220" aria-label="Positive expense categories">${positive.map(([id,v],i)=>{const share=v/total*100,o=offset;offset+=share;return `<circle cx="110" cy="110" r="88" pathLength="100" fill="none" stroke="${colors[i%colors.length]}" data-spend-pick="${esc(id)}" role="button" tabindex="0" aria-label="${esc(categoryName(id))}" stroke-linecap="round" stroke-width="${selected?.[0]===id?24:19}" stroke-dasharray="${Math.max(0,share-Math.min(4,share*.5))} ${100-Math.max(0,share-Math.min(4,share*.5))}" stroke-dashoffset="${-o}" transform="rotate(-90 110 110)" opacity="${!selected||selected[0]===id?1:.25}"/>`;}).join('')}</svg>`}<div class="ring-center"><small>${selected?categoryLabel(selected[0]):'Net expenses'}</small><strong data-ring-value="${privateAmounts?'':selected?selected[1]:t.expense}">${money(selected?selected[1]:t.expense)}</strong></div></div><p class="muted">Savings movements are excluded from spending.</p>${cats.map(([id,v],i)=>`<button class="menu-row ${selected?.[0]===id?'selected-category':''}" data-spend-pick="${esc(id)}" aria-pressed="${selected?.[0]===id}"><span>${categoryLabel(id)}</span><strong>${money(v)}</strong></button>`).join('')}<button class="btn secondary" data-spend-history>View ${selected?'category':'monthly'} entries</button></section>${budgetCard()}<section class="card"><h2>Monthly context</h2><div class="statline"><span>Net savings this month</span><strong>${money(t.saved)}</strong></div><div class="statline"><span>Change from previous month</span><strong>${money(t.expense-info.prev.expense)}</strong></div><div class="statline"><span>Highest spending</span><strong>${info.biggest?categoryLabel(info.biggest[0])+' · '+money(info.biggest[1]):'None'}</strong></div></section>${goalsCard()}`);
 }
 function dashboard(){
   const t=currentMonthData();
@@ -268,15 +296,15 @@ function dashboard(){
   const cat=categoryExpenseTotals(state.reportYear,state.reportMonth);
   const cats=Object.entries(cat).sort((a,b)=>b[1]-a[1]);
   const totalBalance=totalAccountBalance()-reservedSavings(state.data.settings);
-  return layout(`<div class="page-head"><div><h1>Home</h1><p>🇪🇹 Your money at a glance · local data only</p></div>${monthSwitcher()}</div>
+  return layout(`<div class="page-head"><div><h1>Home</h1><p>Your money at a glance · local data only</p></div>${monthSwitcher()}</div>
     <section class="card balance-hero">
       <div><div class="eyebrow">Available to spend</div><div class="balance-hero-value">${money(totalBalance)}</div><div class="row-sub">Total cash assets: ${money(totalAccountBalance()+goalRecords().reduce((n,g)=>n+fundedSavings(g),0))} · Saved this month: ${money(t.saved)}</div></div>
       <button class="btn secondary small" data-page="accounts">View accounts</button>
     </section>
     <div class="grid kpis dashboard-kpis">
-      <button type="button" class="card kpi income kpi-action" data-breakdown="income" aria-label="Show income breakdown"><div class="kpi-label">📈 Income <span class="kpi-open-hint">View breakdown ›</span></div><div class="kpi-value">${money(t.income)}</div></button>
-      <button type="button" class="card kpi expense kpi-action" data-breakdown="expense" aria-label="Show expense breakdown"><div class="kpi-label">📉 Expenses <span class="kpi-open-hint">View breakdown ›</span></div><div class="kpi-value">${money(t.expense)}</div></button>
-      <div class="card kpi net"><div class="kpi-label">⚖️ Net</div><div class="kpi-value ${t.net>=0?'good':'bad'}">${money(t.net)}</div></div>
+      <button type="button" class="card kpi income kpi-action" data-breakdown="income" aria-label="Show income breakdown"><div class="kpi-label">${uiIcon('rise')} Income <span class="kpi-open-hint">View breakdown ›</span></div><div class="kpi-value">${money(t.income)}</div></button>
+      <button type="button" class="card kpi expense kpi-action" data-breakdown="expense" aria-label="Show expense breakdown"><div class="kpi-label">${uiIcon('fall')} Expenses <span class="kpi-open-hint">View breakdown ›</span></div><div class="kpi-value">${money(t.expense)}</div></button>
+      <div class="card kpi net"><div class="kpi-label">${uiIcon('netFlow')} Net</div><div class="kpi-value ${t.net>=0?'good':'bad'}">${money(t.net)}</div></div>
     </div>
     <div class="home-actions"><button class="btn" data-action="addTx">＋ Expense</button><button class="btn secondary" data-action="addIncome">＋ Income</button><button class="btn secondary" data-action="addTransfer">⇄ Transfer</button><button class="btn secondary" data-page="more">Plan & manage</button></div>
     <section class="card"><div class="section-title"><h2>Your accounts</h2><button class="chip" data-home-accounts>${homeAccounts?"Collapse":"Show all"}</button></div>${homeAccounts?state.data.accounts.map(a=>`<div class="home-wallet">${uiIcon('wallet')}<span>${esc(a.name)}</span><strong>${money(accountBalance(a.id))}</strong></div>`).join(""):`<button class="home-wallet manage-wallet" data-page="accounts">${uiIcon('wallet')} Manage accounts ${uiIcon('next')}</button>`}</section><div class="grid dashboard-grid" style="margin-top:12px"><section class="card"><div class="section-title"><h2>Recent transactions</h2><button class="btn secondary small" data-page="transactions">View all</button></div>${recent.length?`<div class="list">${recent.map(tx=>`<div class="row"><div><div class="row-title">${allocations(tx).map(s=>categoryLabel(s.categoryId)+(tx.splits?.length?` (${money(s.amount)})`:``)).join(" · ")}</div><div class="row-sub">${(tx.tags||[]).length?esc(tx.tags.join(", "))+" · ":""}${dateText(tx.date)} · ${accountLabel(tx.accountId)}${tx.note?` · ${esc(tx.note)}`:''}</div></div><div class="amount ${tx.type==='income'?'income-text':'expense-text'}">${privateAmounts?'':tx.type==='income'||tx.amount<0?'+':'-'}${money(Math.abs(tx.amount))}</div></div>`).join('')}</div>`:'<div class="empty">No transactions this month. 🌱</div>'}</section>
@@ -295,10 +323,22 @@ function txFilterMatches(tx){
   }
   return true;
 }
+let listPage=0, listKey='';
+const PAGE_SIZE=60;
 function txListHTML(){
+  const key=JSON.stringify([state.reportYear,state.reportMonth,state.txFilter]);
+  if(key!==listKey){listPage=0; listKey=key;}
   const list=[...state.data.transactions,...savingsEntries(state.data.settings)].filter(txFilterMatches).sort(SORTS[state.txFilter.sort][1]);
   if(!list.length) return '<div class="empty">No transactions match. Try clearing a filter.</div>';
-  return `<div class="list">${list.map(tx=>`<div class="row"><div><div class="row-title">${allocations(tx).map(s=>categoryLabel(s.categoryId)+(tx.splits?.length?` (${money(s.amount)})`:``)).join(" · ")}</div><div class="row-sub">${(tx.tags||[]).length?esc(tx.tags.join(", "))+" · ":""}${dateText(tx.date)} · ${accountLabel(tx.accountId)}${tx.note?` · ${esc(tx.note)}`:''}</div></div><div class="row-end"><div class="amount ${tx.type==='savings'?'':tx.type==='income'?'good':'bad'}">${privateAmounts?'':tx.type==='income'||tx.amount<0?'+':'-'}${money(Math.abs(tx.amount))}</div><div class="row-actions">${tx.goalId?`<button class="chip" data-page="goals">Savings history</button>`:`<button class="chip" data-duplicate-tx="${tx.id}" title="Duplicate">⧉</button><button class="chip" data-edit-tx="${tx.id}" title="Edit">✎</button><button class="chip" data-delete-tx="${tx.id}" title="Delete">✕</button>`}</div></div></div>`).join('')}</div>`;
+  const pages=Math.ceil(list.length/PAGE_SIZE);
+  listPage=Math.min(listPage,pages-1);
+  const start=listPage*PAGE_SIZE;
+  const pager=pages>1?`<div class="tx-pager">
+    <button class="chip" data-turn="-1" ${listPage===0?'disabled':''}>Previous</button>
+    <span aria-live="polite">Page ${listPage+1} of ${pages}</span>
+    <button class="chip" data-turn="1" ${listPage===pages-1?'disabled':''}>Next</button>
+  </div>`:'';
+  return `${pager}<div class="list">${list.slice(start,start+PAGE_SIZE).map(tx=>`<div class="row"><div><div class="row-title">${allocations(tx).map(s=>categoryLabel(s.categoryId)+(tx.splits?.length?` (${money(s.amount)})`:``)).join(" · ")}</div><div class="row-sub">${(tx.tags||[]).length?esc(tx.tags.join(", "))+" · ":""}${dateText(tx.date)} · ${accountLabel(tx.accountId)}${tx.note?` · ${esc(tx.note)}`:''}</div></div><div class="row-end"><div class="amount ${tx.type==='savings'?'':tx.type==='income'?'good':'bad'}">${privateAmounts?'':tx.type==='income'||tx.amount<0?'+':'-'}${money(Math.abs(tx.amount))}</div><div class="row-actions">${tx.goalId?`<button class="chip" data-page="goals">Savings history</button>`:`<button class="chip" data-duplicate-tx="${tx.id}" title="Duplicate">⧉</button><button class="chip" data-edit-tx="${tx.id}" title="Edit">✎</button><button class="chip" data-delete-tx="${tx.id}" title="Delete">✕</button>`}</div></div></div>`).join('')}</div>`;
 }
 function transactions(){
   const f=state.txFilter;
@@ -309,11 +349,11 @@ function transactions(){
         ${f.scope==='month'?monthSwitcher():`<div class="muted tx-scope-note">Showing your complete transaction history</div>`}
       </div>
       <div class="filter-bar">
-        <input id="txSearch" placeholder="🔍 Search notes, category, account, tags" value="${esc(f.q)}">
+        <input aria-label="Search transactions" id="txSearch" placeholder="🔍 Search notes, category, account, tags" value="${esc(f.q)}">
         <select id="txSort" aria-label="Sort">${Object.entries(SORTS).map(([k,[label]])=>`<option value="${k}" ${f.sort===k?'selected':''}>${label}</option>`).join('')}</select>
-        <select id="txFilterType"><option value="all" ${f.type==='all'?'selected':''}>All types</option><option value="expense" ${f.type==='expense'?'selected':''}>💸 Expense</option><option value="income" ${f.type==='income'?'selected':''}>💰 Income</option><option value="savings" ${f.type==='savings'?'selected':''}>Savings movements</option></select>
-        <select id="txFilterAccount"><option value="all">All accounts</option>${state.data.accounts.map(a=>`<option value="${a.id}" ${f.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select>
-        <select id="txFilterCategory"><option value="all">All categories</option><option value="${SAVINGS_CATEGORY}" ${f.categoryId===SAVINGS_CATEGORY?'selected':''}>Savings</option>${state.data.categories.map(c=>`<option value="${c.id}" ${f.categoryId===c.id?'selected':''}>${catEmoji(c)} ${esc(categoryPath(c.id,state.data.categories))}</option>`).join('')}</select>
+        <select aria-label="Transaction type" id="txFilterType"><option value="all" ${f.type==='all'?'selected':''}>All types</option><option value="expense" ${f.type==='expense'?'selected':''}>💸 Expense</option><option value="income" ${f.type==='income'?'selected':''}>💰 Income</option><option value="savings" ${f.type==='savings'?'selected':''}>Savings movements</option></select>
+        <select aria-label="Account" id="txFilterAccount"><option value="all">All accounts</option>${state.data.accounts.map(a=>`<option value="${a.id}" ${f.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select>
+        <select aria-label="Category" id="txFilterCategory"><option value="all">All categories</option><option value="${SAVINGS_CATEGORY}" ${f.categoryId===SAVINGS_CATEGORY?'selected':''}>Savings</option>${state.data.categories.map(c=>`<option value="${c.id}" ${f.categoryId===c.id?'selected':''}>${catEmoji(c)} ${esc(categoryPath(c.id,state.data.categories))}</option>`).join('')}</select>
       </div>
       <div id="txListContainer">${txListHTML()}</div>
     </section>`);
@@ -322,7 +362,7 @@ function transactions(){
 function loans(){
   const ls=[...state.data.loans].sort(newestFirst);
   const total=ls.reduce((s,l)=>s+loanOutstanding(l),0);
-  return layout(`<div class="page-head"><div><h1>Loans</h1><p>🤝 Money you loaned to other people.</p></div><button class="btn" data-action="addLoan">＋ New loan</button></div><div class="card" style="margin-bottom:12px"><div class="kpi-label">Total outstanding</div><div class="kpi-value">${money(total)}</div></div>${ls.length?`<div class="grid">${ls.map(l=>{const paid=loanPaid(l), out=loanOutstanding(l), pct=Math.min(100,Number(l.amount)?paid/Number(l.amount)*100:0);return `<section class="card loan-card"><div class="section-title"><div><h2>🧑 ${esc(l.person)}</h2><div class="row-sub">Loaned ${dateText(l.date)} · ${accountLabel(l.accountId)}</div></div><div class="row-actions"><button class="chip" data-edit-loan="${l.id}">Edit</button><button class="chip" data-delete-loan="${l.id}">Delete</button></div></div><div class="statline"><span>Original</span><strong>${money(l.amount)}</strong></div><div class="statline"><span>Returned</span><strong class="good">${money(paid)}</strong></div><div class="statline"><span>Outstanding</span><strong>${money(out)}</strong></div><div class="progress"><div style="width:${pct}%"></div></div>${out>0?`<button class="btn secondary" data-repay-loan="${l.id}">💵 Record repayment</button>`:'<div class="good"><strong>✅ Paid in full</strong></div>'}${(l.repayments||[]).length?`<div class="list">${[...l.repayments].sort(newestFirst).map(r=>`<div class="row"><div><div class="row-title">Repayment</div><div class="row-sub">${dateText(r.date)} · ${accountLabel(r.accountId)}${r.note?` · ${esc(r.note)}`:''}</div></div><div class="row-end"><div class="amount good">+${money(r.amount)}</div><div class="row-actions"><button class="chip" data-edit-repayment="${r.id}" data-loan-id="${l.id}" title="Edit repayment">✎</button><button class="chip" data-delete-repayment="${r.id}" data-loan-id="${l.id}" title="Delete repayment">✕</button></div></div></div>`).join('')}</div>`:''}</section>`}).join('')}</div>`:'<div class="card empty">No loans recorded.</div>'}`);
+  return layout(`<div class="page-head"><div><h1>Loans</h1><p>🤝 Money you loaned to other people.</p></div><button class="btn" data-action="addLoan">＋ New loan</button></div><div class="card" style="margin-bottom:12px"><div class="kpi-label">Total outstanding</div><div class="kpi-value">${money(total)}</div></div>${ls.length?`<div class="grid">${ls.map(l=>{const paid=loanPaid(l), out=loanOutstanding(l), pct=Math.min(100,Number(l.amount)?paid/Number(l.amount)*100:0);return `<section class="card loan-card"><div class="section-title"><div><h2>🧑 ${esc(l.person)}</h2><div class="row-sub">Loaned ${dateText(l.date)} · ${accountLabel(l.accountId)}</div></div><div class="row-actions"><button class="chip" data-edit-loan="${l.id}">Edit</button><button class="chip" data-delete-loan="${l.id}">Delete</button></div></div><div class="statline"><span>Original</span><strong>${money(l.amount)}</strong></div><div class="statline"><span>Returned</span><strong class="good">${money(paid)}</strong></div><div class="statline"><span>Outstanding</span><strong>${money(out)}</strong></div><div class="progress"><div style="width:${pct}%"></div></div>${out>0?`<button class="btn secondary" data-repay-loan="${l.id}">💵 Record repayment</button>`:'<div class="good"><strong>✅ Paid in full</strong></div>'}${(l.repayments||[]).length?`<div class="list">${[...l.repayments].sort(newestFirst).map(r=>`<div class="row"><div><div class="row-title">Repayment</div><div class="row-sub">${dateText(r.date)} · ${accountLabel(r.accountId)}${r.note?` · ${esc(r.note)}`:''}</div></div><div class="row-end"><div class="amount good">${privateAmounts?'':'+'}${money(r.amount)}</div><div class="row-actions"><button class="chip" data-edit-repayment="${r.id}" data-loan-id="${l.id}" title="Edit repayment">✎</button><button class="chip" data-delete-repayment="${r.id}" data-loan-id="${l.id}" title="Delete repayment">✕</button></div></div></div>`).join('')}</div>`:''}</section>`}).join('')}</div>`:'<div class="card empty">No loans recorded.</div>'}`);
 }
 
 function compare(){
@@ -358,7 +398,7 @@ function compare(){
         <button class="btn small secondary view-month-entries" data-view-compare-month="${selectedMonth}">View this month's entries</button>
       </div>
     </section>
-    <section class="card" style="margin-top:12px"><div class="section-title"><h2>Compare two months</h2></div><div class="compare-grid"><div class="field"><label>Month A</label><select id="compareA">${Array.from({length:12},(_,i)=>`<option value="${i+1}" ${state.compareA===i+1?'selected':''}>${MONTHS[i]}${i===11?' + ጳጉሜ':''}</option>`).join('')}</select></div><div class="field"><label>Period B year (E.C.)</label><input id="compareYearB" type="number" min="1" value="${yearB}"><label>Month B</label><select id="compareB">${Array.from({length:12},(_,i)=>`<option value="${i+1}" ${state.compareB===i+1?'selected':''}>${MONTHS[i]}${i===11?' + ጳጉሜ':''}</option>`).join('')}</select></div></div><div class="compare-grid" style="margin-top:12px"><div class="compare-box"><strong>${MONTHS[state.compareA-1]}</strong><div class="metric"><span>Income</span><strong class="income-text">${money(a.income)}</strong></div><div class="metric"><span>Expenses</span><strong class="expense-text">${money(a.expense)}</strong></div><div class="metric"><span>Net</span><strong>${money(a.net)}</strong></div></div><div class="compare-box"><strong>${MONTHS[state.compareB-1]}</strong><div class="metric"><span>Income</span><strong class="income-text">${money(b.income)} <small class="muted">${pct(a.income,b.income)} · ${money(b.income-a.income)}</small></strong></div><div class="metric"><span>Expenses</span><strong class="expense-text">${money(b.expense)} <small class="muted">${pct(a.expense,b.expense)} · ${money(b.expense-a.expense)}</small></strong></div><div class="metric"><span>Net</span><strong>${money(b.net)} <small class="muted">${pct(a.net,b.net)} · ${money(b.net-a.net)}</small></strong></div></div></div><hr/><div class="section-title"><h2>Expense categories</h2></div>${categoryIds.length?`<div class="list">${categoryIds.map(cid=>`<div class="row"><div><div class="row-title">${categoryLabel(cid)}</div><div class="row-sub">${MONTHS[state.compareA-1]} ${money(catA[cid]||0)} → ${MONTHS[state.compareB-1]} ${money(catB[cid]||0)}</div></div><div class="amount">${pct(catA[cid]||0,catB[cid]||0)}</div></div>`).join('')}</div>`:'<div class="empty">Add expenses to compare categories.</div>'}</section>`);
+    <section class="card" style="margin-top:12px"><div class="section-title"><h2>Compare two months</h2></div><div class="compare-grid"><div class="field"><label>Month A</label><select id="compareA">${Array.from({length:12},(_,i)=>`<option value="${i+1}" ${state.compareA===i+1?'selected':''}>${MONTHS[i]}${i===11?' + ጳጉሜ':''}</option>`).join('')}</select></div><div class="field"><label>Period B year (E.C.)</label><input id="compareYearB" type="number" min="1" value="${yearB}"><label>Month B</label><select aria-label="Month B" id="compareB">${Array.from({length:12},(_,i)=>`<option value="${i+1}" ${state.compareB===i+1?'selected':''}>${MONTHS[i]}${i===11?' + ጳጉሜ':''}</option>`).join('')}</select></div></div><div class="compare-grid" style="margin-top:12px"><div class="compare-box"><strong>${MONTHS[state.compareA-1]}</strong><div class="metric"><span>Income</span><strong class="income-text">${money(a.income)}</strong></div><div class="metric"><span>Expenses</span><strong class="expense-text">${money(a.expense)}</strong></div><div class="metric"><span>Net</span><strong>${money(a.net)}</strong></div></div><div class="compare-box"><strong>${MONTHS[state.compareB-1]}</strong><div class="metric"><span>Income</span><strong class="income-text">${money(b.income)} <small class="muted">${pct(a.income,b.income)} · ${money(b.income-a.income)}</small></strong></div><div class="metric"><span>Expenses</span><strong class="expense-text">${money(b.expense)} <small class="muted">${pct(a.expense,b.expense)} · ${money(b.expense-a.expense)}</small></strong></div><div class="metric"><span>Net</span><strong>${money(b.net)} <small class="muted">${pct(a.net,b.net)} · ${money(b.net-a.net)}</small></strong></div></div></div><hr/><div class="section-title"><h2>Expense categories</h2></div>${categoryIds.length?`<div class="list">${categoryIds.map(cid=>`<div class="row"><div><div class="row-title">${categoryLabel(cid)}</div><div class="row-sub">${MONTHS[state.compareA-1]} ${money(catA[cid]||0)} → ${MONTHS[state.compareB-1]} ${money(catB[cid]||0)}</div></div><div class="amount">${pct(catA[cid]||0,catB[cid]||0)}</div></div>`).join('')}</div>`:'<div class="empty">Add expenses to compare categories.</div>'}</section>`);
 }
 function accountBalance(accountId){
   const a=state.data.accounts.find(x=>x.id===accountId); let bal=Number(a?.openingBalance||0);
@@ -434,7 +474,7 @@ function plan(){
     <section class="card">${b.total?meter('All expenses',b.spent,b.total):'<div class="empty">Set limits below.</div>'}</section>
     ${parents.length?`<section class="card" style="margin-top:12px"><h2>Parent category spending</h2><p class="muted">Includes descendants; informational only, not added to totals or direct category limits.</p>${parents.map(c=>`<div class="statline"><span>${categoryLabel(c.id)}</span><strong>${money(categoryRollup(c.id,state.data.categories,spent))}</strong></div>`).join('')}</section>`:''}
     ${Object.entries(groups).map(([g,rows])=>`<section class="card" style="margin-top:12px"><div class="section-title"><h2>${esc(g)}</h2><strong>${money(rows.reduce((t,r)=>t+r.spent,0))}</strong></div>${rows.map(r=>meter(categoryLabel(r.categoryId),r.spent,r.limit)).join('')}</section>`).join('')}
-    <section class="card" style="margin-top:12px"><div class="section-title"><h2>Set limits</h2><button class="btn small secondary" data-copy-budget>Copy previous month</button></div><form id="budgetForm"><div class="form-grid"><div class="field full"><label>Overall limit (optional)</label><input id="budgetTotal" type="${privateAmounts?'password':'number'}" inputmode="decimal" min="0" step="0.01" value="${saved?.total||''}"></div>${cats.map(c=>`<div class="field"><label>${categoryLabel(c.id)}</label><input data-limit="${c.id}" type="${privateAmounts?'password':'number'}" inputmode="decimal" min="0" step="0.01" value="${saved?.limits?.[c.id]||''}"></div>`).join('')}</div><div class="form-actions"><button class="btn">Save budget</button></div></form></section>`);
+    <section class="card" style="margin-top:12px"><div class="section-title"><h2>Set limits</h2><button class="btn small secondary" data-copy-budget>Copy previous month</button></div><form id="budgetForm"><div class="form-grid"><div class="field full"><label>Overall limit (optional)</label><input id="budgetTotal" type="${privateAmounts?'password':'number'}" inputmode="decimal" min="0" step="0.01" value="${saved?.total||''}"></div>${cats.map(c=>`<div class="field"><label>${categoryLabel(c.id)}</label><input aria-label="Budget for ${esc(c.name)}" data-limit="${c.id}" type="${privateAmounts?'password':'number'}" inputmode="decimal" min="0" step="0.01" value="${saved?.limits?.[c.id]||''}"></div>`).join('')}</div><div class="form-actions"><button class="btn">Save budget</button></div></form></section>`);
 }
 function goalRecords(){return state.data.settings.filter(g=>g.id.startsWith('goal_'));}
 function goalsCard(){const active=goalRecords().filter(g=>!g.archived);return `<section class="card" style="margin-top:12px"><div class="section-title"><h2> Savings goals</h2><button class="chip" data-page="goals">Manage</button></div>${active.length?active.map(g=>{const p=goalProgress(g);return meter(esc(g.name),p.saved,g.target,"saved");}).join(''):'<div class="empty">No active savings goals.</div>'}</section>`;}
@@ -468,7 +508,7 @@ function modalHTML(){
     const accentClass=type==='income'?'income-text':'expense-text';
     const title=type==='income'?'Income':'Expense';
     return `<div class="modal-wrap"><div class="modal breakdown-modal">
-      <div class="section-title"><div><h2>${type==='income'?'📈':'📉'} ${title} breakdown</h2><div class="row-sub">${MONTHS[state.reportMonth-1]} ${state.reportYear} E.C.${state.reportMonth===12?' + ጳጉሜ':''}</div></div><button class="icon-btn" data-action="closeModal">✕</button></div>
+      <div class="section-title"><div><h2>${type==='income'?'📈':'📉'} ${title} breakdown</h2><div class="row-sub">${MONTHS[state.reportMonth-1]} ${state.reportYear} E.C.${state.reportMonth===12?' + ጳጉሜ':''}</div></div><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div>
 
       <div class="breakdown-total">
         <span>Total ${title.toLowerCase()} this month</span>
@@ -500,9 +540,9 @@ function modalHTML(){
     const isEdit = !!m.editId;
     const recentTx=[...state.data.transactions].sort(newestFirst).slice(0,4);
     const recentAmounts=[...new Set(recentTx.map(x=>Number(x.amount)).filter(Boolean))].slice(0,4);
-    return `<div class="modal-wrap"><div class="modal tx-modal"><div class="section-title"><h2>${isEdit?'✎ Edit transaction':'➕ Add transaction'}</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="txForm">
+    return `<div class="modal-wrap"><div class="modal tx-modal"><div class="section-title"><h2>${isEdit?'✎ Edit transaction':'➕ Add transaction'}</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><form id="txForm">
       <div class="tx-type-toggle"><button type="button" class="${v.type==='expense'?'active':''}" data-set-tx-type="expense">💸 Expense</button><button type="button" class="${v.type==='income'?'active':''}" data-set-tx-type="income">💰 Income</button></div>
-      <select id="txType" class="visually-hidden" aria-hidden="true"><option value="expense" ${v.type==='expense'?'selected':''}>Expense</option><option value="income" ${v.type==='income'?'selected':''}>Income</option></select>
+      <select id="txType" aria-label="Entry type" class="visually-hidden" aria-hidden="true"><option value="expense" ${v.type==='expense'?'selected':''}>Expense</option><option value="income" ${v.type==='income'?'selected':''}>Income</option></select>
       <div class="amount-entry"><label for="txAmount">Amount (ETB)</label><input id="txAmount" type="number" inputmode="decimal" step="0.01" min="0.01" value="${v.amount||''}" placeholder="0.00" required></div>
       <div class="field"><label>Quick amount</label><div class="chips amount-chips">${recentAmounts.map(n=>`<button type="button" class="chip recent-amount" data-set-amount="${n}">${money(n)}</button>`).join('')}${QUICK_AMOUNTS.map(n=>`<button type="button" class="chip" data-action="addAmount" data-amount="${n}">+${n}</button>`).join('')}<button type="button" class="chip" data-action="clearAmount">Clear</button></div></div>
       <div class="form-grid tx-main-fields"><div class="field"><label>Category</label><select id="txCategory"></select></div><div class="field"><label>Account</label><select id="txAccount">${state.data.accounts.map(a=>`<option value="${a.id}" ${v.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div></div>
@@ -514,14 +554,14 @@ function modalHTML(){
       <div class="form-actions sticky-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn" type="submit">${isEdit?'Save changes':'Save transaction'}</button></div>
     </form></div></div>`;
   }
-  if(m.type==='loan'){ const l=m.loanId?state.data.loans.find(x=>x.id===m.loanId):null; const paid=l?loanPaid(l):0; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${l?'✎ Edit loan':'🤝 New loan'}</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="loanForm">${l&&paid?`<div class="notice">Already repaid: <strong>${money(paid)}</strong>. The loan amount cannot be reduced below this.</div>`:''}<div class="form-grid" style="margin-top:${l&&paid?'12px':'0'}"><div class="field"><label>Person</label><input id="loanPerson" value="${l?esc(l.person):''}" required></div><div class="field"><label>Amount loaned (ETB)</label><input id="loanAmount" type="number" step="0.01" min="${Math.max(0.01,paid)}" value="${l?l.amount:''}" required></div><div class="field"><label>Paid from</label><select id="loanAccount">${state.data.accounts.map(a=>`<option value="${a.id}" ${l?.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div>${dateFields('loan',l?.date||currentEthiopianDate())}<div class="field full"><label>Note</label><textarea id="loanNote">${l?esc(l.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">${l?'Save changes':'Save loan'}</button></div></form></div></div>`; }
-  if(m.type==='repay') { const l=state.data.loans.find(x=>x.id===m.loanId); const r=m.repaymentId?(l.repayments||[]).find(x=>x.id===m.repaymentId):null; const maxAmount=loanOutstanding(l)+(r?Number(r.amount):0); return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${r?'✎ Edit repayment':`💵 Repayment from ${esc(l.person)}`}</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="repayForm"><div class="notice">Available principal: <strong>${money(maxAmount)}</strong>. Principal repayments are not counted as income.</div><div class="form-grid" style="margin-top:12px"><div class="field"><label>Principal returned (ETB)</label><input id="repayAmount" type="number" step="0.01" min="0.01" max="${maxAmount}" value="${r?r.amount:''}" required></div><div class="field"><label>Received into</label><select id="repayAccount">${state.data.accounts.map(a=>`<option value="${a.id}" ${r?.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div>${dateFields('repay',r?.date||currentEthiopianDate())}<div class="field full"><label>Note</label><textarea id="repayNote">${r?esc(r.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">${r?'Save changes':'Save repayment'}</button></div></form></div></div>`; }
-  if(m.type==='reconcile'){ const bal=toCents(accountBalance(m.accountId)); return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>⚖️ Reconcile ${accountLabel(m.accountId)}</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="reconcileForm"><div class="notice">BirrTrack balance: <strong>${money(bal)}</strong>. A difference is saved as a dated adjustment, not as income or expense.</div><div class="form-grid" style="margin-top:12px"><div class="field full"><label>Actual balance (ETB)</label><input id="recActual" type="number" inputmode="decimal" step="0.01" data-calculated="${bal}" required></div><div class="field full"><div id="recDiff" class="muted" aria-live="polite">Enter the balance your bank or wallet shows.</div></div><div class="field full"><label>Note</label><textarea id="recNote"></textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
-  if(m.type==='account'){ const a=m.accountId?state.data.accounts.find(x=>x.id===m.accountId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${a?'✎ Edit':'➕ Add'} account</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="accountForm"><div class="form-grid"><div class="field"><label>Name</label><input id="accName" value="${a?esc(a.name):''}" required></div><div class="field"><label>Type</label><select id="accType">${['Checking','Savings','Wallet','Cash','Other'].map(x=>`<option ${a?.type===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="field full"><label>Opening balance (ETB)</label><input id="accOpening" type="number" step="0.01" value="${a?.openingBalance||0}"></div><div class="field full"><label>Emoji</label><input id="accEmojiInput" value="${a?esc(a.emoji||''):''}" maxlength="4" placeholder="🏦"></div><div class="field full"><div class="chips">${ACCOUNT_EMOJI_PICKS.map(e=>`<button type="button" class="chip" data-action="pickEmoji" data-emoji="${e}" data-target="accEmojiInput">${e}</button>`).join('')}</div></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
-  if(m.type==='transfer'){ const t=m.transferId?state.data.transfers.find(x=>x.id===m.transferId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${t?'✎ Edit transfer':'⇄ Transfer between accounts'}</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="transferForm"><div class="form-grid"><div class="field"><label>From</label><select id="trFrom">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.fromAccountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field"><label>To</label><select id="trTo">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.toAccountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field"><label>Amount (ETB)</label><input id="trAmount" type="number" step="0.01" min="0.01" value="${t?t.amount:''}" required></div>${dateFields('tr',t?.date||currentEthiopianDate())}<div class="field full"><label>Note</label><textarea id="trNote">${t?esc(t.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">${t?'Save changes':'Transfer'}</button></div></form></div></div>`; }
-  if(m.type==='category'){ const c=m.categoryId?state.data.categories.find(x=>x.id===m.categoryId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${c?'✎ Edit':'➕ Add'} category</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="categoryForm"><div class="form-grid"><div class="field"><label>Name</label><input id="catName" value="${c?esc(c.name):''}" required></div><div class="field"><label>Type</label><select id="catType"><option value="expense" ${c?.type!=='income'?'selected':''}>💸 Expense</option><option value="income" ${c?.type==='income'?'selected':''}>💰 Income</option><option value="savings" ${f.type==='savings'?'selected':''}>Savings movements</option></select></div><div class="field full"><label>Parent category (optional)</label><select id="catParent"><option value="">None</option>${state.data.categories.filter(x=>x.id!==c?.id).map(x=>`<option data-category-type="${x.type}" value="${x.id}" ${c?.parentId===x.id?'selected':''}>${esc(categoryPath(x.id,state.data.categories))}</option>`).join('')}</select></div><div class="field full"><label>Group (expense categories, optional)</label><input id="catGroup" list="groupList" value="${esc(c?.group||'')}"><datalist id="groupList">${GROUPS.map(g=>`<option value="${g}">`).join('')}</datalist></div><div class="field full"><label>Emoji</label><input id="catEmojiInput" value="${c?esc(c.emoji||''):''}" maxlength="4" placeholder="🏷️"></div><div class="field full"><div class="chips">${CATEGORY_EMOJI_PICKS.map(e=>`<button type="button" class="chip" data-action="pickEmoji" data-emoji="${e}" data-target="catEmojiInput">${e}</button>`).join('')}</div></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
-  if(m.type==='template'){ const t=m.templateId?state.data.templates.find(x=>x.id===m.templateId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${t?'✎ Edit':'➕ Add'} template</h2><button class="icon-btn" data-action="closeModal">✕</button></div><form id="templateForm"><div class="form-grid"><div class="field full"><label>Label</label><input id="tplLabel" value="${t?esc(t.label):''}" placeholder="e.g. Salary, Rent" required></div><div class="field"><label>Type</label><select id="tplType"><option value="expense" ${t?.type!=='income'?'selected':''}>💸 Expense</option><option value="income" ${t?.type==='income'?'selected':''}>💰 Income</option><option value="savings" ${f.type==='savings'?'selected':''}>Savings movements</option></select></div><div class="field"><label>Amount (optional)</label><input id="tplAmount" type="number" step="0.01" min="0" value="${t&&t.amount?t.amount:''}" placeholder="Fill in when logging"></div><div class="field"><label>Category</label><select id="tplCategory"></select></div><div class="field"><label>Account</label><select id="tplAccount">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field full"><label>Note (optional)</label><textarea id="tplNote">${t?esc(t.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
-  if(m.type==='importPreview') return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>Restore backup</h2><button class="icon-btn" data-action="closeModal">✕</button></div><div class="notice">This will replace all current local data.</div><div class="metric"><span>Transactions</span><strong>${m.payload.data.transactions?.length||0}</strong></div><div class="metric"><span>Loans</span><strong>${m.payload.data.loans?.length||0}</strong></div><div class="metric"><span>Accounts</span><strong>${m.payload.data.accounts?.length||0}</strong></div><div class="metric"><span>Transfers</span><strong>${m.payload.data.transfers?.length||0}</strong></div><div class="metric"><span>Categories</span><strong>${m.payload.data.categories?.length||0}</strong></div><div class="form-actions"><button class="btn secondary" data-action="exportBackup">Export current first</button><button class="btn danger" data-action="confirmImport">Restore backup</button></div></div></div>`;
+  if(m.type==='loan'){ const l=m.loanId?state.data.loans.find(x=>x.id===m.loanId):null; const paid=l?loanPaid(l):0; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${l?'✎ Edit loan':'🤝 New loan'}</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><form id="loanForm">${l&&paid?`<div class="notice">Already repaid: <strong>${money(paid)}</strong>. The loan amount cannot be reduced below this.</div>`:''}<div class="form-grid" style="margin-top:${l&&paid?'12px':'0'}"><div class="field"><label>Person</label><input id="loanPerson" value="${l?esc(l.person):''}" required></div><div class="field"><label>Amount loaned (ETB)</label><input id="loanAmount" type="number" step="0.01" min="${Math.max(0.01,paid)}" value="${l?l.amount:''}" required></div><div class="field"><label>Paid from</label><select id="loanAccount">${state.data.accounts.map(a=>`<option value="${a.id}" ${l?.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div>${dateFields('loan',l?.date||currentEthiopianDate())}<div class="field full"><label>Note</label><textarea id="loanNote">${l?esc(l.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">${l?'Save changes':'Save loan'}</button></div></form></div></div>`; }
+  if(m.type==='repay') { const l=state.data.loans.find(x=>x.id===m.loanId); const r=m.repaymentId?(l.repayments||[]).find(x=>x.id===m.repaymentId):null; const maxAmount=loanOutstanding(l)+(r?Number(r.amount):0); return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${r?'✎ Edit repayment':`💵 Repayment from ${esc(l.person)}`}</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><form id="repayForm"><div class="notice">Available principal: <strong>${money(maxAmount)}</strong>. Principal repayments are not counted as income.</div><div class="form-grid" style="margin-top:12px"><div class="field"><label>Principal returned (ETB)</label><input id="repayAmount" type="number" step="0.01" min="0.01" max="${maxAmount}" value="${r?r.amount:''}" required></div><div class="field"><label>Received into</label><select id="repayAccount">${state.data.accounts.map(a=>`<option value="${a.id}" ${r?.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div>${dateFields('repay',r?.date||currentEthiopianDate())}<div class="field full"><label>Note</label><textarea id="repayNote">${r?esc(r.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">${r?'Save changes':'Save repayment'}</button></div></form></div></div>`; }
+  if(m.type==='reconcile'){ const bal=toCents(accountBalance(m.accountId)); return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>⚖️ Reconcile ${accountLabel(m.accountId)}</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><form id="reconcileForm"><div class="notice">BirrTrack balance: <strong>${money(bal)}</strong>. A difference is saved as a dated adjustment, not as income or expense.</div><div class="form-grid" style="margin-top:12px"><div class="field full"><label>Actual balance (ETB)</label><input id="recActual" type="number" inputmode="decimal" step="0.01" data-calculated="${bal}" required></div><div class="field full"><div id="recDiff" class="muted" aria-live="polite">Enter the balance your bank or wallet shows.</div></div><div class="field full"><label>Note</label><textarea id="recNote"></textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
+  if(m.type==='account'){ const a=m.accountId?state.data.accounts.find(x=>x.id===m.accountId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${a?'✎ Edit':'➕ Add'} account</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><form id="accountForm"><div class="form-grid"><div class="field"><label>Name</label><input id="accName" value="${a?esc(a.name):''}" required></div><div class="field"><label>Type</label><select id="accType">${['Checking','Savings','Wallet','Cash','Other'].map(x=>`<option ${a?.type===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="field full"><label>Opening balance (ETB)</label><input id="accOpening" type="number" step="0.01" value="${a?.openingBalance||0}"></div><div class="field full"><label>Emoji</label><input id="accEmojiInput" value="${a?esc(a.emoji||''):''}" maxlength="4" placeholder="🏦"></div><div class="field full"><div class="chips">${ACCOUNT_EMOJI_PICKS.map(e=>`<button type="button" class="chip" data-action="pickEmoji" data-emoji="${e}" data-target="accEmojiInput">${e}</button>`).join('')}</div></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
+  if(m.type==='transfer'){ const t=m.transferId?state.data.transfers.find(x=>x.id===m.transferId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${t?'✎ Edit transfer':'⇄ Transfer between accounts'}</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><form id="transferForm"><div class="form-grid"><div class="field"><label>From</label><select id="trFrom">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.fromAccountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field"><label>To</label><select id="trTo">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.toAccountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field"><label>Amount (ETB)</label><input id="trAmount" type="number" step="0.01" min="0.01" value="${t?t.amount:''}" required></div>${dateFields('tr',t?.date||currentEthiopianDate())}<div class="field full"><label>Note</label><textarea id="trNote">${t?esc(t.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">${t?'Save changes':'Transfer'}</button></div></form></div></div>`; }
+  if(m.type==='category'){ const c=m.categoryId?state.data.categories.find(x=>x.id===m.categoryId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${c?'✎ Edit':'➕ Add'} category</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><form id="categoryForm"><div class="form-grid"><div class="field"><label>Name</label><input id="catName" value="${c?esc(c.name):''}" required></div><div class="field"><label>Type</label><select id="catType"><option value="expense" ${c?.type!=='income'?'selected':''}>💸 Expense</option><option value="income" ${c?.type==='income'?'selected':''}>💰 Income</option><option value="savings" ${f.type==='savings'?'selected':''}>Savings movements</option></select></div><div class="field full"><label>Parent category (optional)</label><select id="catParent"><option value="">None</option>${state.data.categories.filter(x=>x.id!==c?.id).map(x=>`<option data-category-type="${x.type}" value="${x.id}" ${c?.parentId===x.id?'selected':''}>${esc(categoryPath(x.id,state.data.categories))}</option>`).join('')}</select></div><div class="field full"><label>Group (expense categories, optional)</label><input id="catGroup" list="groupList" value="${esc(c?.group||'')}"><datalist id="groupList">${GROUPS.map(g=>`<option value="${g}">`).join('')}</datalist></div><div class="field full"><label>Emoji</label><input id="catEmojiInput" value="${c?esc(c.emoji||''):''}" maxlength="4" placeholder="🏷️"></div><div class="field full"><div class="chips">${CATEGORY_EMOJI_PICKS.map(e=>`<button type="button" class="chip" data-action="pickEmoji" data-emoji="${e}" data-target="catEmojiInput">${e}</button>`).join('')}</div></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
+  if(m.type==='template'){ const t=m.templateId?state.data.templates.find(x=>x.id===m.templateId):null; return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${t?'✎ Edit':'➕ Add'} template</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><form id="templateForm"><div class="form-grid"><div class="field full"><label>Label</label><input id="tplLabel" value="${t?esc(t.label):''}" placeholder="e.g. Salary, Rent" required></div><div class="field"><label>Type</label><select id="tplType"><option value="expense" ${t?.type!=='income'?'selected':''}>💸 Expense</option><option value="income" ${t?.type==='income'?'selected':''}>💰 Income</option><option value="savings" ${f.type==='savings'?'selected':''}>Savings movements</option></select></div><div class="field"><label>Amount (optional)</label><input id="tplAmount" type="number" step="0.01" min="0" value="${t&&t.amount?t.amount:''}" placeholder="Fill in when logging"></div><div class="field"><label>Category</label><select id="tplCategory"></select></div><div class="field"><label>Account</label><select id="tplAccount">${state.data.accounts.map(a=>`<option value="${a.id}" ${t?.accountId===a.id?'selected':''}>${accEmoji(a)} ${esc(a.name)}</option>`).join('')}</select></div><div class="field full"><label>Note (optional)</label><textarea id="tplNote">${t?esc(t.note||''):''}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" data-action="closeModal">Cancel</button><button class="btn">Save</button></div></form></div></div>`; }
+  if(m.type==='importPreview') return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>Restore backup</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div><div class="notice">This will replace all current local data.</div><div class="metric"><span>Transactions</span><strong>${m.payload.data.transactions?.length||0}</strong></div><div class="metric"><span>Loans</span><strong>${m.payload.data.loans?.length||0}</strong></div><div class="metric"><span>Accounts</span><strong>${m.payload.data.accounts?.length||0}</strong></div><div class="metric"><span>Transfers</span><strong>${m.payload.data.transfers?.length||0}</strong></div><div class="metric"><span>Categories</span><strong>${m.payload.data.categories?.length||0}</strong></div><div class="form-actions"><button class="btn secondary" data-action="exportBackup">Export current first</button><button class="btn danger" data-action="confirmImport">Restore backup</button></div></div></div>`;
   return '';
 }
 
@@ -552,16 +592,24 @@ function readDate(prefix){ const year=Number(document.querySelector(`#${prefix}Y
 
 function download(name,text,type='application/json'){ const blob=new Blob([text],{type}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000); }
 async function exportBackup(){
-  const d=currentEthiopianDate(); const data={}; for(const s of STORES) data[s]=await db.all(s);
+  const d=currentEthiopianDate(); const data=await readLedger();
   if(!data.adjustments.length) delete data.adjustments;
   const payload={backupVersion:6,calendar:'ethiopian',createdAt:new Date().toISOString(),ethiopianCreatedDate:d,data}; download(`birrtrack-backup-${d.year}-${String(d.month).padStart(2,'0')}-${String(d.day).padStart(2,'0')}.json`,JSON.stringify(payload,null,2));
 }
 function exportCSV(){
   const rows=[['Date (E.C.)','Type','Category','Account','Amount ETB','Note','Tags','Allocations'],...[...state.data.transactions,...savingsEntries(state.data.settings)].sort(SORTS.oldest[1]).map(t=>[`${t.date.year}-${String(t.date.month).padStart(2,'0')}-${String(t.date.day).padStart(2,'0')}`,t.type,categoryName(t.categoryId),accountName(t.accountId),t.amount,t.note||'',(t.tags||[]).join(', '),allocations(t).map(s=>categoryName(s.categoryId)+': '+s.amount).join('; ')])];
-  const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n'); download('birrtrack-transactions.csv',csv,'text/csv;charset=utf-8');
+  const csv=rows.map(r=>r.map(csvCell).join(',')).join('\n'); download('birrtrack-transactions.csv',csv,'text/csv;charset=utf-8');
 }
 
 function bindTxRowActions(){
+  document.querySelectorAll('[data-turn]').forEach(b=>b.onclick=()=>{
+    listPage+=Number(b.dataset.turn);
+    refreshTxList();
+    const pager=document.querySelector('.tx-pager');
+    (pager.querySelector('[data-turn="'+b.dataset.turn+'"]:enabled')||pager.querySelector('button:enabled')).focus({preventScroll:true});
+    pager.scrollIntoView({block:'start'});
+  });
+  document.querySelectorAll('#txListContainer [data-page="goals"]').forEach(b=>b.onclick=()=>{state.page='goals';window.scrollTo(0,0);render();});
   document.querySelectorAll('[data-delete-tx]').forEach(b=>b.onclick=async()=>{ if(await ask('Delete this transaction?')){ await removeWithUndo('transactions',b.dataset.deleteTx,'Transaction deleted'); } });
   document.querySelectorAll('[data-edit-tx]').forEach(b=>b.onclick=()=>{ const tx=state.data.transactions.find(t=>t.id===b.dataset.editTx); state.modal={type:'tx', editId:tx.id, values:{...tx,type:tx.type,amount:tx.amount,categoryId:tx.categoryId,accountId:tx.accountId,note:tx.note||'',date:tx.date}}; render(); });
   document.querySelectorAll('[data-duplicate-tx]').forEach(b=>b.onclick=()=>{ const tx=state.data.transactions.find(t=>t.id===b.dataset.duplicateTx); state.modal={type:'tx', values:{...tx,type:tx.type,amount:tx.amount,categoryId:tx.categoryId,accountId:tx.accountId,note:tx.note||'',date:currentEthiopianDate()}}; render(); });
@@ -570,17 +618,81 @@ function refreshTxList(){ const c=document.querySelector('#txListContainer'); if
 
 let ringFrame=0;
 function animateRing(previous,oldValue){
-  if(privateAmounts||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  for(const el of document.querySelectorAll('.spend-ring circle')){
-    const old=previous.get(el.dataset.spendPick);if(!old)continue;
-    el.animate([{strokeDasharray:old[0],strokeDashoffset:old[1]},{strokeDasharray:el.getAttribute('stroke-dasharray'),strokeDashoffset:el.getAttribute('stroke-dashoffset')}],{duration:550,easing:'cubic-bezier(.2,.8,.2,1)'});
+  const svg=document.querySelector('.spend-ring svg');
+  if(!svg||privateAmounts||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const duration=550, opts={duration,easing:'cubic-bezier(.2,.8,.2,1)'};
+  for(const el of [...svg.querySelectorAll('circle')]){
+    const key=el.dataset.spendPick, from=previous.get(key);
+    previous.delete(key);
+    el.animate([from?.style||{strokeDasharray:'0 100',strokeDashoffset:el.getAttribute('stroke-dashoffset'),opacity:0},
+      {strokeDasharray:el.getAttribute('stroke-dasharray'),strokeDashoffset:el.getAttribute('stroke-dashoffset'),opacity:el.getAttribute('opacity'),stroke:el.getAttribute('stroke')}],opts);
   }
-  const el=document.querySelector('[data-ring-value]');if(!el||oldValue===null)return;
+  for(const {node,style} of previous.values()){
+    node.removeAttribute('data-spend-pick');
+    node.removeAttribute('tabindex');
+    node.setAttribute('aria-hidden','true');
+    node.style.pointerEvents='none';
+    svg.prepend(node);
+    node.animate([style,{strokeDasharray:'0 100',opacity:0}],opts).onfinish=()=>node.remove();
+  }
+  const el=document.querySelector('[data-ring-value]');
+  if(!el||oldValue===null)return;
   const target=Number(el.dataset.ringValue),start=performance.now();
-  function tick(now){if(privateAmounts||!el.isConnected)return;const p=Math.min(1,(now-start)/450);el.textContent=money(oldValue+(target-oldValue)*(1-(1-p)**3));if(p<1)ringFrame=requestAnimationFrame(tick);}
-  ringFrame=requestAnimationFrame(tick);
+  function tick(now){
+    if(privateAmounts||!el.isConnected)return;
+    const p=Math.min(1,Math.max(0,(now-start)/duration));
+    const value=oldValue+(target-oldValue)*(1-(1-p)**3);
+    el.dataset.displayed=value;
+    el.textContent=money(value);
+    if(p<1)ringFrame=requestAnimationFrame(tick);
+  }
+  tick(start);
 }
-async function render(){ cancelAnimationFrame(ringFrame);const previous=new Map([...document.querySelectorAll('.spend-ring circle')].map(e=>[e.dataset.spendPick,[getComputedStyle(e).strokeDasharray,getComputedStyle(e).strokeDashoffset]]));const old=document.querySelector('[data-ring-value]');const oldValue=old&&old.dataset.ringValue!==''?Number(old.dataset.ringValue):null; await load(); document.documentElement.classList.toggle("private-amounts",privateAmounts); $app.innerHTML=pageHTML(); motionDirection=0; animateRing(previous,oldValue); bind(); if(state.modal?.type==='tx') syncCategorySelect(); if(state.modal?.type==='template') syncTemplateCategorySelect(); }
+let renderId=0,returnFocus=null;
+async function render(){
+  const id=++renderId;
+  if(state.modal&&!document.querySelector('.modal')){
+    const active=document.activeElement;
+    returnFocus=active?.matches('button')?{text:active.textContent,action:active.dataset.action,attrs:JSON.stringify(active.dataset)}:null;
+  }
+  await load();
+  if(id!==renderId)return;
+  cancelAnimationFrame(ringFrame);
+  const previous=new Map();
+  if(!privateAmounts)for(const el of document.querySelectorAll('.spend-ring circle[data-spend-pick]')){
+    const {strokeDasharray,strokeDashoffset,opacity,stroke}=getComputedStyle(el);
+    previous.set(el.dataset.spendPick,{node:el.cloneNode(false),style:{strokeDasharray,strokeDashoffset,opacity,stroke}});
+  }
+  const old=document.querySelector('[data-ring-value]');
+  const oldValue=old&&old.dataset.ringValue!==''?Number(old.dataset.displayed??old.dataset.ringValue):null;
+  document.documentElement.classList.toggle('private-amounts',privateAmounts);
+  const prior=document.querySelector('main');
+  const offset=prior?.dataset.currentPage===state.page&&!motionDirection?prior.scrollTop:0;
+  $app.innerHTML=pageHTML();
+  document.querySelector('main').scrollTop=offset;
+  motionDirection=0;
+  animateRing(previous,oldValue);
+  bind();
+  if(state.modal?.type==='tx')syncCategorySelect();
+  if(state.modal?.type==='template')syncTemplateCategorySelect();
+  const modal=document.querySelector('.modal');
+  if(!modal&&returnFocus){
+    const target=[...document.querySelectorAll('button')].find(b=>b.textContent===returnFocus.text&&JSON.stringify(b.dataset)===returnFocus.attrs);
+    (target||document.querySelector('nav.nav .active'))?.focus({preventScroll:true});
+    returnFocus=null;
+  }
+  if(modal){
+    document.querySelectorAll('.app-shell > :is(header,main,nav,.floating-add)').forEach(el=>{if(!el.contains(modal))el.inert=true;});
+    modal.querySelector('button:enabled')?.focus({preventScroll:true});
+    modal.onkeydown=e=>{
+      if(e.key==='Escape'){e.preventDefault();modal.querySelector('[data-action=closeModal]')?.click();}
+      if(e.key==='Tab'){
+        const items=[...modal.querySelectorAll('input,select,button,textarea,a[href]')].filter(x=>!x.disabled&&x.getClientRects().length);
+        if(items.length&&document.activeElement===(e.shiftKey?items[0]:items.at(-1))){e.preventDefault();(e.shiftKey?items.at(-1):items[0]).focus();}
+      }
+    };
+  }
+}
 function bind(){
   document.querySelectorAll("[data-trend-scale]").forEach(b=>b.onclick=()=>{trendScale=b.dataset.trendScale;trendPick=0;render();});
   document.querySelectorAll("[data-trend-pick]").forEach(b=>b.onclick=()=>{trendPick=Number(b.dataset.trendPick);render();});

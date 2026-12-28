@@ -1,6 +1,14 @@
 # Changelog
 
+## 2.0.0-preview.5
+- Reject stale guarded edits before committing. Read consistent snapshots for exports.
+- Page filtered Entries in groups of 60. Reserve navigation space on short screens.
+- Name month and filter controls, restore dialog focus and bundle Plus Jakarta Sans.
+- Animate chart arrivals and exits. Protect spreadsheet text exports.
+- QA candidate only. Cross-engine and installed-app acceptance remain pending.
+
 ## 2.0.0-preview.4
+- QA branch only. Clarify reserve protection and use monochrome SVG symbols for Home income, expenses and net.
 - Guard ledger writes against worsening reserved-fund shortfalls; wait for IndexedDB commit.
 - Animate retained donut categories and central amount; mask immediately.
 - Save recovery snapshot before in-app update.

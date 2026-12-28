@@ -546,3 +546,27 @@ html[data-theme=dark] .balance-hero{background:radial-gradient(ellipse at top ri
 .ring-center strong,.wallet-amount,.balance-hero-value,.amount{font-variant-numeric:tabular-nums}
 .private-amounts .spend-ring svg{display:none}
 @media(max-width:360px){.nav button{font-size:9px}.nav{gap:0}.top-actions{gap:2px}.wallet-open{padding:10px 12px}}
+
+@font-face{font-family:"Plus Jakarta Sans";src:url("./PlusJakartaSans.ttf") format("truetype");font-weight:200 800;font-display:swap}
+.tx-pager{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:13px;scroll-margin-top:86px;margin-block:10px}
+.tx-pager button,.row-actions button,.month-switcher button{min-height:44px;min-width:44px}
+.tx-pager button:disabled{opacity:.55}
+html{scroll-padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+.app-shell main{padding-bottom:calc(130px + env(safe-area-inset-bottom))}
+.modal{max-height:90dvh;overflow-y:auto;overscroll-behavior:contain}
+:focus-visible{outline:3px solid var(--primary,currentColor);outline-offset:2px}
+.month-motion>:not(.page-head){animation:month-in .28s ease-out}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+/* Reserve space for navigation instead of covering the scrolling ledger. */
+.app-shell{display:flex;flex-direction:column;height:100dvh;min-height:0;padding-bottom:env(safe-area-inset-bottom,0px)}
+.app-shell>.topbar,.app-shell>.nav{flex:none}
+html[data-theme] .app-shell>.nav{position:static;transform:none;margin:6px auto 8px}
+.app-shell>main{min-height:0;flex:1 1 auto;overflow:auto;scroll-padding:12px;padding-bottom:18px}
+.app-shell>.floating-add{position:static;flex:none;align-self:flex-end;margin:4px max(12px,calc((100% - 920px)/2)) 0 0;transform:none}
+@media(max-height:660px){.app-shell>.floating-add{display:none}}
+@media(max-height:440px){.app-shell>.topbar{min-height:44px;padding-block:0}.app-shell>.nav{margin-block:2px}}
+@media(max-width:379px){
+  .filter-bar{grid-template-columns:minmax(0,1fr)}
+  .filter-bar>*{grid-column:1!important}
+  #txSearch{font-size:14px}
+}
