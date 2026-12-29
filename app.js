@@ -1,7 +1,7 @@
 import {assertUnchanged, csvCell} from './lib.js';
 import { assertReservedFunds, STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents, findDuplicate, budgetSummary, allocations, validateSplit, categoryPath, categoryMatches, categoryRollup, groupConversion, validateGoal, goalProgress, SAVINGS_CATEGORY, savingsEntries, savingsAccountDelta, fundedSavings, reservedSavings, recurringDate, recurringId, validateRecurring, nextRecurring, mergeBackupData } from './lib.js';
 const APP_VERSION = '2.0.0-preview.5';
-const UI_REVISION = 'UI.12';
+const UI_REVISION = 'UI.13';
 const IS_BETA = document.documentElement.dataset.channel === 'beta';
 const MONTHS = ['መስከረም','ጥቅምት','ኅዳር','ታኅሣሥ','ጥር','የካቲት','መጋቢት','ሚያዝያ','ግንቦት','ሰኔ','ሐምሌ','ነሐሴ','ጳጉሜ'];
 const MONTHS_EN = ['Meskerem','Tikimt','Hidar','Tahsas','Tir','Yekatit','Megabit','Miazia','Ginbot','Sene','Hamle','Nehase','Pagumen'];
@@ -318,7 +318,7 @@ function walletCard(a,mode,index=0){
     <span class="art-wallet-head">${uiIcon(icon)}<span>${esc(a.name)}</span></span>
     <span class="art-wallet-value">${financialAmount(accountBalance(a.id))}</span>
     ${walletReserved(a)}
-    ${home?'':`<span class="wallet-compact" aria-hidden="true"><span class="art-wallet-head">${uiIcon(icon)}<span>${esc(a.name)}</span></span><span class="art-wallet-value">${financialAmount(accountBalance(a.id))}</span></span>`}
+    ${home?'':`<span class="wallet-peek-art" aria-hidden="true"><i></i><i></i><i></i></span><span class="wallet-compact" aria-hidden="true"><span class="art-wallet-head">${uiIcon(icon)}<span>${esc(a.name)}</span></span><span class="art-wallet-value">${financialAmount(accountBalance(a.id))}</span></span>`}
   </button>`;
 }
 function homeMonthSwitcher(){
@@ -968,13 +968,13 @@ function animateWalletSelection(main,previous){
     const el=to.el,slot=document.createElement('div');
     slot.className='wallet-motion-slot'+(to.front?' wallet-motion-front-slot':'');
     slot.style.height=to.height+'px';
-    const compact=el.querySelector('.wallet-compact');
+    const compact=el.querySelector('.wallet-compact'),peekArt=el.querySelector('.wallet-peek-art');
     const face=[...el.children].filter(c=>c.classList.contains('art-wallet-head')||c.classList.contains('art-wallet-value')||c.classList.contains('wallet-reserved'));
     el.replaceWith(slot);
     layer.append(el);
     el.classList.add('wallet-motion-card');
     el.style.width=to.width+'px';el.style.height=to.height+'px';
-    const item={id,el,slot,compact,face,from,to};
+    const item={id,el,slot,compact,peekArt,face,from,to};
     moving.items.push(item);
   }
   if(!moving.items.length){walletMotions.delete(stack);return;}
@@ -984,10 +984,11 @@ function animateWalletSelection(main,previous){
   function finish(){
     if(done)return;done=true;cancelAnimationFrame(moving.frame);
     const focus=moving.items.find(item=>item.el===document.activeElement)?.el;
-    for(const {el,slot,compact,face} of moving.items){
+    for(const {el,slot,compact,peekArt,face} of moving.items){
       el.classList.remove('wallet-motion-card');
       for(const k of ['width','height','transform','zIndex'])el.style[k]='';
       if(compact)compact.style.opacity='';
+      if(peekArt)peekArt.style.opacity='';
       for(const part of face)part.style.opacity='';
       slot.replaceWith(el);
     }
@@ -999,12 +1000,13 @@ function animateWalletSelection(main,previous){
   moving.finish=finish;
   function paint(t){
     for(const item of moving.items){
-      const {id,el,compact,face,from,to}=item;
+      const {id,el,compact,peekArt,face,from,to}=item;
       const pose=walletPose(from,to,t,id===incoming,id===outgoing);
       pose.width=to.width;pose.height=to.height;
       moving.poses.set(id,pose);
       el.style.transform=`translate3d(${pose.x.toFixed(3)}px,${pose.y.toFixed(3)}px,0) rotate(${pose.rotation.toFixed(3)}deg)`;
       if(compact)compact.style.opacity=1-pose.open;
+      if(peekArt)peekArt.style.opacity=1-pose.open;
       for(const part of face)part.style.opacity=pose.open;
     }
     [...moving.items].sort((a,b)=>moving.poses.get(a.id).z-moving.poses.get(b.id).z)

@@ -88,10 +88,10 @@ html body .modal.flow-expense{--flow-accent:var(--bad)}
 }
 /* Draw & Tuck: full-size faces overlap just as in a physical deck.
    Keep the approved card artwork, colours, spacing and typography. */
-.wallet-stack{--wallet-step:53px}
+.wallet-stack{--wallet-step:53px;--wallet-overlap:18px}
 .wallet-stack .wallet-back-stack{display:block;padding:0;min-width:0}
-.wallet-stack .wallet-back-faces{display:grid;grid-auto-rows:var(--wallet-step);overflow:hidden;min-width:0}
-.wallet-stack .wallet-scroll-stack{max-height:234px;padding:0;scroll-padding:0;scrollbar-width:none}
+.wallet-stack .wallet-back-faces{display:grid;grid-auto-rows:var(--wallet-step);padding-bottom:var(--wallet-overlap);overflow:hidden;min-width:0;border-radius:25px}
+.wallet-stack .wallet-scroll-stack{max-height:calc(234px + var(--wallet-overlap));padding:0;scroll-padding:0;scrollbar-width:none}
 .wallet-scroll-stack::-webkit-scrollbar{display:none}
 .wallet-stack [data-wallet-id]{
   display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;
@@ -100,6 +100,7 @@ html body .modal.flow-expense{--flow-accent:var(--bad)}
   box-shadow:0 7px 20px #30206040,0 0 0 1px #ffffff20 inset;transform-origin:center;
 }
 .wallet-stack .wallet-front{z-index:2}
+.wallet-stack .wallet-back-stack + .wallet-front,.wallet-stack .wallet-back-stack + .wallet-motion-front-slot{margin-top:calc(-1 * var(--wallet-overlap))}
 .wallet-stack .wallet-peek{z-index:auto}
 .wallet-stack [data-wallet-id]>.art-wallet-head{font-size:20px;gap:10px}
 .wallet-stack [data-wallet-id]>.art-wallet-head .ui-icon{width:28px;height:28px}
@@ -118,6 +119,31 @@ html body .modal.flow-expense{--flow-accent:var(--bad)}
 }
 /* The CBE face keeps its approved violet identity during the entire exchange. */
 .wallet-stack .art-cbe{--wallet-a:#514abc;--wallet-b:#a08be9;--wallet-ink:#fff;--wave-a:#c3a7ff9c;--wave-b:#e6d9ffad;--wave-c:#6657d6b0;--wallet-edge:#d9cdffba}
+/* Reuse the original compact artwork in the exposed strip. Only this
+   decorative layer blends during motion; the entire card stays opaque. */
+.wallet-stack .wallet-peek-art{
+  position:absolute;inset:0 0 auto;height:calc(var(--wallet-step) + var(--wallet-overlap));
+  overflow:hidden;pointer-events:none;z-index:-1;opacity:0;
+  background:linear-gradient(138deg,var(--wallet-a),var(--wallet-b));
+  mask-image:linear-gradient(#000 0 var(--wallet-step),transparent 100%)
+}
+.wallet-stack .wallet-peek-art i{
+  display:block;position:absolute;left:-27%;bottom:-53%;width:100%;height:85%;
+  border-radius:50%;transform:rotate(19deg);background:var(--wave-a);border-top:1px solid #fff7;opacity:.25
+}
+.wallet-stack .wallet-peek-art i:nth-child(2){
+  left:auto;right:-15%;bottom:-130%;width:100%;height:220%;
+  background:var(--wave-c);transform:rotate(-25deg);opacity:1
+}
+.wallet-stack .wallet-peek-art i:nth-child(3){
+  left:13%;bottom:-58%;width:107%;height:93%;transform:rotate(-17deg);
+  background:var(--wave-b);opacity:1
+}
+.wallet-stack .wallet-peek .wallet-peek-art{opacity:1}
+html[data-theme=light] .wallet-stack .art-cbe .wallet-peek-art{
+  --wallet-a:#ddd4ff;--wallet-b:#c4b5fb;--wave-a:#8270ee88;--wave-b:#efe4ff9c;--wave-c:#ad8bf8d0
+}
+html[data-theme=light] .wallet-stack .art-cbe .wallet-compact{color:#29204e}
 .wallet-stack .wallet-compact{
   position:absolute;inset:11px 14px auto;display:flex;align-items:center;justify-content:space-between;
   gap:8px;pointer-events:none;opacity:0
