@@ -68,6 +68,7 @@ try{
   const legacyContext=await browser.newContext({viewport,hasTouch:!process.env.DESKTOP,acceptDownloads:true,locale:'en-US',timezoneId:'Africa/Addis_Ababa'});
   const p=await legacyContext.newPage();p.setDefaultTimeout(20000);p.on('pageerror',e=>errors.push(e.message));
   p.on('console',msg=>{if(msg.type()==='warning'||msg.type()==='error')console.log(chosen+' browser '+msg.type()+': '+msg.text());});
+  p.on('requestfailed',req=>{if(!unreachable)console.log(chosen+' request failed: '+req.url()+' '+req.failure()?.errorText);});
   const tap=s=>p.locator(s).click(),visible=s=>p.locator(s).waitFor({state:'visible'});
   const go=async name=>{await tap('.nav [data-page="'+name+'"]');await visible('main[data-current-page="'+name+'"]');};
   const sub=async name=>{await go('more');await tap('main [data-page="'+name+'"]');await visible('main[data-current-page="'+name+'"]');};
@@ -85,7 +86,17 @@ try{
   await p.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/qa-old-sw.js'));
   await p.goto(origin);await visible('main[data-current-page="dashboard"]');
   assertLedger(await ledger(),legacy);
-  await p.getByRole('button',{name:'Update now',exact:true}).click({timeout:30000});
+  // A browser may activate automatically when there are no remaining old clients.
+  // Otherwise the update prompt must work, without clearing any ledger data.
+  try{
+    await p.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js')||!!document.querySelector('.update-bar button'),{}, {timeout:30000});
+  }catch(err){
+    const state=await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();return {controller:navigator.serviceWorker.controller?.scriptURL,installing:r?.installing?.scriptURL,waiting:r?.waiting?.scriptURL,active:r?.active?.scriptURL};});
+    console.log(chosen+' worker state: '+JSON.stringify(state));throw err;
+  }
+  if(await p.getByRole('button',{name:'Update now',exact:true}).isVisible()){
+    await p.getByRole('button',{name:'Update now',exact:true}).click();
+  }
   await p.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js'),{}, {timeout:30000});
   await visible('main[data-current-page="dashboard"]');
   assertLedger(await ledger(),legacy);

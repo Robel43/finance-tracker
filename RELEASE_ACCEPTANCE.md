@@ -12,6 +12,12 @@ Scope: `release/phase-0` / Cloudflare Beta only. The GitHub Pages production bra
 
 ## Phase 2 — evidence and gates
 
+Live Beta UI.19: the uniquely named script loaded and Home rendered; the income/expense sheets, private amount control (password → number → password), account selection and both themes were checked without editing the ledger. The app update prompt appeared but its completion still requires cross-engine verification. 
+
+An earlier user-supplied version-1 backup was checked read-only in a private workspace: new validation returned zero issues; 17 independent account balance/all-account/monthly income, expense and net checks matched. No personal data or fixture from that file is stored in this repository or CI.
+
+Hosted UI.19 test run 52508125359: **WebKit passed** all checks including stale worker update, database migration, UI, save, CSV, restore, merge, snapshots and offline network-failure launch/write. Firefox and Chromium reached the updated app but timed out waiting for the update button; the harness is being refined to accept automatic activation when no previous client remains and to log the worker state on failure. Full cross-engine acceptance is still pending.
+
 Local command `node --test tests/*.test.mjs`: 63/63 passed (27 new cases). `python3 build-beta.py`: successful. Covers source/render regression, cent precision, financial arithmetic, validation, stale writes, merge, reserve protection, date boundaries, CSV bytes, every page with populated synthetic data in both themes, privacy and build/service-worker asset integrity.
 
 A separate `tests/browser-acceptance.mjs` runs only against a disposable localhost origin. It uses real IndexedDB and the production v2 database layout; tests clean install, upgrade, both themes, card selection, navigation and breakdowns, private monetary input, saved data, CSV download, restore/merge rejection, snapshot recovery, and offline reload/write. The local execution machine has no supported browser engine binary; browser acceptance is **not yet signed off**. The first hosted run passed every local test and build but could not install browser dependencies on ubuntu-latest (26.04); pin ubuntu-24.04 for the next run. Run it on a machine with Playwright (Chromium, WebKit, Firefox):
