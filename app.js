@@ -1,7 +1,7 @@
 import {assertUnchanged, csvCell} from './lib.js';
 import { assertReservedFunds, STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents, findDuplicate, budgetSummary, allocations, validateSplit, categoryPath, categoryMatches, categoryRollup, groupConversion, validateGoal, goalProgress, SAVINGS_CATEGORY, savingsEntries, savingsAccountDelta, fundedSavings, reservedSavings, recurringDate, recurringId, validateRecurring, nextRecurring, mergeBackupData } from './lib.js';
 const APP_VERSION = '2.0.0-preview.5';
-const UI_REVISION = 'UI.15';
+const UI_REVISION = 'UI.16';
 const IS_BETA = document.documentElement.dataset.channel === 'beta';
 const MONTHS = ['መስከረም','ጥቅምት','ኅዳር','ታኅሣሥ','ጥር','የካቲት','መጋቢት','ሚያዝያ','ግንቦት','ሰኔ','ሐምሌ','ነሐሴ','ጳጉሜ'];
 const MONTHS_EN = ['Meskerem','Tikimt','Hidar','Tahsas','Tir','Yekatit','Megabit','Miazia','Ginbot','Sene','Hamle','Nehase','Pagumen'];
@@ -884,7 +884,7 @@ async function exportBackup(){
 }
 function exportCSV(){
   const rows=[['Date (E.C.)','Type','Category','Account','Amount ETB','Note','Tags','Allocations'],...[...state.data.transactions,...savingsEntries(state.data.settings)].sort(SORTS.oldest[1]).map(t=>[`${t.date.year}-${String(t.date.month).padStart(2,'0')}-${String(t.date.day).padStart(2,'0')}`,t.type,categoryName(t.categoryId),accountName(t.accountId),t.amount,t.note||'',(t.tags||[]).join(', '),allocations(t).map(s=>categoryName(s.categoryId)+': '+s.amount).join('; ')])];
-  const csv=rows.map(r=>r.map(csvCell).join(',')).join('\n'); download('birrtrack-transactions.csv',csv,'text/csv;charset=utf-8');
+  const csv=rows.map(r=>r.map(csvCell).join(',')).join('\n'); download('birrtrack-transactions.csv','\uFEFF'+csv,'text/csv;charset=utf-8');
 }
 
 function bindTxRowActions(){
