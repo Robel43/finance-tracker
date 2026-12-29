@@ -1,6 +1,6 @@
-const CACHE = 'birrtrack-2.0.0-preview.5-ui.19';
+const CACHE = 'birrtrack-2.0.0-preview.5-ui.20';
 const ASSETS = [
-  './', './index.html', './styles.css?v=preview.5-ui.19', './interaction-ui.css?v=preview.5-ui.19', './PlusJakartaSans.ttf', './OFL.txt', './app.js?v=preview.5-ui.19', './lib.js?v=preview.5-ui.19', './manifest.webmanifest',
+  './', './index.html', './styles.css?v=preview.5-ui.20', './interaction-ui.css?v=preview.5-ui.20', './PlusJakartaSans.ttf', './OFL.txt', './app.js?v=preview.5-ui.20', './lib.js?v=preview.5-ui.20', './manifest.webmanifest',
   './icons/birrtrack-192-v2.png', './icons/birrtrack-512-v2.png'
 ];
 
@@ -8,7 +8,10 @@ const ASSETS = [
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    const responses = await Promise.all(ASSETS.map(async u => {
+    const responses = [];
+    // Verify and drain each response before starting another request. This
+    // prevents a constrained browser's connection pool from stalling install.
+    for (const u of ASSETS) {
       const request = new Request(new URL(u, self.registration.scope).href, { cache: 'reload' });
       const response = await fetch(request);
       if (!response.ok) throw new Error('Missing app asset: ' + u);
@@ -17,9 +20,10 @@ self.addEventListener('install', event => {
       // Do not activate an incomplete or mixed-version offline application.
       if (/\.css(?:\?|$)/.test(u) && !/^text\/css\b/i.test(mime)) throw new Error('Invalid stylesheet: ' + u);
       if (/\.js(?:\?|$)/.test(u) && !/(?:java|ecma)script/i.test(mime)) throw new Error('Invalid script: ' + u);
-      return [request, response];
-    }));
-    await Promise.all(responses.map(([request, response]) => cache.put(request, response)));
+      await response.clone().arrayBuffer();
+      responses.push([request,response]);
+    }
+    for (const [request,response] of responses) await cache.put(request,response);
   })());
 });
 

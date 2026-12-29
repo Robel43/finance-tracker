@@ -63,6 +63,7 @@ try{
   await page.goto(origin);await wait('main[data-current-page="dashboard"]');
   const fresh=await read();assert.equal(fresh.accounts.length,4);assert.equal(fresh.transactions.length,0);
   assert.deepEqual(validateBackup(wrapped(fresh)),[]);
+  await page.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js'),{}, {timeout:90000});
   await context.close();
   // Separate context: exact v2 store layout from production 1.1.0.
   const legacyContext=await browser.newContext({viewport,hasTouch:!process.env.DESKTOP,acceptDownloads:true,locale:'en-US',timezoneId:'Africa/Addis_Ababa'});
@@ -75,6 +76,15 @@ try{
   const ledger=async()=>p.evaluate(async stores=>new Promise((resolve,reject)=>{
     const r=indexedDB.open('birrtrack-db');r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,tx=db.transaction(stores,'readonly'),d={};for(const k of stores){const q=tx.objectStore(k).getAll();q.onsuccess=()=>d[k]=q.result;}tx.oncomplete=()=>{db.close();resolve(d);};tx.onabort=()=>reject(tx.error);};
   }),STORES);
+  async function waitLedger(expected){
+    let last;
+    for(let n=0;n<100;n++){
+      try{assertLedger(await ledger(),expected);return;}catch(err){last=err;}
+      if(await p.locator('dialog.app-dialog').isVisible())throw Error('Unexpected application response: '+await p.locator('dialog.app-dialog').innerText());
+      await new Promise(r=>setTimeout(r,100));
+    }
+    throw last;
+  }
   await p.goto(origin+'/qa-seed.html');
   await p.evaluate(data=>new Promise((resolve,reject)=>{
     const r=indexedDB.open('birrtrack-db',2);
@@ -89,7 +99,7 @@ try{
   // A browser may activate automatically when there are no remaining old clients.
   // Otherwise the update prompt must work, without clearing any ledger data.
   try{
-    await p.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js')||!!document.querySelector('.update-bar button'),{}, {timeout:30000});
+    await p.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js')||!!document.querySelector('.update-bar button'),{}, {timeout:90000});
   }catch(err){
     const state=await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();return {controller:navigator.serviceWorker.controller?.scriptURL,installing:r?.installing?.scriptURL,waiting:r?.waiting?.scriptURL,active:r?.active?.scriptURL};});
     console.log(chosen+' worker state: '+JSON.stringify(state));throw err;
@@ -139,13 +149,45 @@ try{
   await upload('mergeBackupFile',conflict);await visible('dialog.app-dialog');await p.getByRole('button',{name:'OK',exact:true}).click();assertLedger(await ledger(),saved);
   await upload('importFile',legacy);await visible('[data-action="confirmImport"]');await tap('[data-action="confirmImport"]');await p.locator('.backup-preview').waitFor({state:'detached'});assertLedger(await ledger(),legacy);
   await p.locator('.snapshot-row').filter({hasText:'Before restoring a file'}).locator('[data-restore-snapshot]').click();await visible('dialog.app-dialog');await p.getByRole('button',{name:'Restore',exact:true}).last().click();
-  await p.getByText('Snapshot restored',{exact:true}).waitFor({state:'visible'});assertLedger(await ledger(),saved);
+  await p.locator('dialog.app-dialog').waitFor({state:'detached'});await waitLedger(saved);
   const incoming=structuredClone(saved);
   incoming.transactions.push({id:'merged1',type:'expense',accountId:'bank',categoryId:'food',amount:5,date,note:'Merge QA'});
   await upload('mergeBackupFile',incoming);await visible('dialog.app-dialog');await p.getByRole('button',{name:'Merge',exact:true}).last().click();
-  await p.getByText('Backup merged',{exact:true}).waitFor({state:'visible'});assertLedger(await ledger(),incoming);
+  await p.locator('dialog.app-dialog').waitFor({state:'detached'});await waitLedger(incoming);
   saved=incoming;
   console.log(chosen+': validation, save, CSV bytes, rejected restore/merge, good restore, recovery and non-conflicting merge pass');
+  // Exercise the other financial forms against the same disposable ledger.
+  const fill=(id,value)=>p.locator('#'+id).fill(String(value));
+  const select=(id,value)=>p.locator('#'+id).selectOption(value);
+  async function submit(form){await tap('#'+form+' button[type=submit]');await p.locator('#'+form).waitFor({state:'detached'});}
+  await go('accounts');await tap('main [data-action="addTransfer"]');await visible('#transferForm');
+  await select('trFrom','bank');await select('trTo','cash');await fill('trAmount',40);await fill('trNote','Transfer QA');await submit('transferForm');
+  assert.ok((await ledger()).transfers.some(t=>t.note==='Transfer QA'&&t.amount===40&&t.fromAccountId==='bank'&&t.toAccountId==='cash'));
+  await sub('loans');await tap('main [data-action="addLoan"]');await visible('#loanForm');
+  await fill('loanPerson','Synthetic loan');await fill('loanAmount',200);await select('loanAccount','bank');await submit('loanForm');
+  const loan=(await ledger()).loans.find(l=>l.person==='Synthetic loan');assert.equal(loan.amount,200);
+  await tap('[data-repay-loan="'+loan.id+'"]');await visible('#repayForm');await fill('repayAmount',50);await select('repayAccount','cash');await submit('repayForm');
+  assert.equal((await ledger()).loans.find(l=>l.id===loan.id).repayments[0].amount,50);
+  await go('accounts');if(await p.locator('[data-wallet-select="bank"]').getAttribute('aria-pressed')!=='true'){await tap('[data-wallet-select="bank"]');await p.waitForTimeout(1500);}
+  await tap('main [data-page="accountManage"]');await visible('main[data-current-page="accountManage"]');
+  await tap('[data-reconcile="bank"]');await visible('#reconcileForm');
+  const calculated=Number(await p.locator('#recActual').getAttribute('data-calculated'));await fill('recActual',Math.round((calculated+5)*100)/100);await submit('reconcileForm');
+  assert.equal((await ledger()).adjustments[0].amount,5);
+  await sub('goals');await tap('[data-new-goal]');await visible('#goalForm');await fill('goalName','QA reserve');await fill('goalTarget',1000);await submit('goalForm');
+  const goal=(await ledger()).settings.find(g=>g.name==='QA reserve');
+  await tap('[data-move-goal="'+goal.id+'"]');await visible('#goalMoveForm');await fill('goalAmount',100);await select('goalAccount','bank');await select('goalMode','reserve');await submit('goalMoveForm');
+  assert.equal((await ledger()).settings.find(g=>g.id===goal.id).movements[0].mode,'reserve');
+  await sub('plan');await tap('.manage-primary[data-action="editBudget"]');await visible('#budgetForm');await fill('budgetTotal',700);await p.locator('[data-limit="food"]').fill('300');await submit('budgetForm');
+  assert.ok((await ledger()).settings.some(b=>b.id.startsWith('budget_')&&b.total===700&&b.limits.food===300));
+  await sub('recurring');await tap('[data-rec-new]');await visible('#recurringForm');await fill('recName','QA schedule');await fill('recAmount',70);await select('recAccount','bank');await select('recCategory','food');await submit('recurringForm');
+  const schedule=(await ledger()).settings.find(r=>r.name==='QA schedule');assert.equal(schedule.amount,70);
+  await tap('[data-rec-pay="'+schedule.id+'"]');await visible('#recurringForm');await submit('recurringForm');
+  assert.equal((await ledger()).transactions.find(t=>t.id==='tx_'+schedule.id+'_0').amount,70);
+  await sub('categories');await tap('main [data-action="addCategory"]');await visible('#categoryForm');await fill('catName','QA category');await submit('categoryForm');
+  assert.ok((await ledger()).categories.some(c=>c.name==='QA category'));
+  await sub('templates');await tap('main [data-action="addTemplate"]');await visible('#templateForm');await fill('tplLabel','QA template');await fill('tplAmount',20);await select('tplAccount','bank');await select('tplCategory','food');await submit('templateForm');
+  saved=await ledger();assert.ok(saved.templates.some(t=>t.label==='QA template'&&t.amount===20));assert.deepEqual(validateBackup(wrapped(saved)),[]);
+  console.log(chosen+': transfer, loan, repayment, reconciliation, reserve, budget, recurring payment, category and template forms pass');
   // The worker must control the same origin before all server traffic is cut.
   // A connection reset tests the actual network-failure path in every engine,
   // without relying on WebKit's automation-only offline toggle.

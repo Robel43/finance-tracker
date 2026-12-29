@@ -87,7 +87,7 @@ test('reserved savings cannot be spent; plans do not post transactions',()=>{
 const source=readFileSync('app.js','utf8');
 globalThis.document={documentElement:{dataset:{theme:'dark',channel:'beta'}},querySelector:()=>null};
 const moduleSource=source.replace(/'\.\/lib\.js(?:\?[^']*)?'/g,JSON.stringify(new URL('../lib.js',import.meta.url).href)).replace('\ninit();','\n')+
-  '\nexport {state,pageHTML,modalHTML,accountBalance,accountBalanceAt,totalAccountBalance,monthTotals,categoryExpenseTotals};export function privacy(v){privateAmounts=v;}';
+  '\nexport {state,pageHTML,modalHTML,accountBalance,accountBalanceAt,totalAccountBalance,monthTotals,categoryExpenseTotals,bindFormSubmit};export function privacy(v){privateAmounts=v;}';
 const m=await import('data:text/javascript;base64,'+Buffer.from(moduleSource).toString('base64'));
 function reset(){Object.assign(m.state,{data:{...fixture(),snapshots:[]},reportYear:2019,reportMonth:4,compareSelectedMonth:4,compareA:1,compareB:2,compareMetric:'income-expense',walletSelectedId:'bank',walletHistoryYear:2019,modal:null,txFilter:{sort:'newest',scope:'month',q:'',type:'all',accountId:'all',categoryId:'all'}});m.privacy(false);}
 test('combined income, expense, split, transfer, loan, repayment, reconciliation and Pagumen stay correct',()=>{
@@ -126,4 +126,17 @@ test('private monetary form inputs are masked in all forms, and breakdown values
   ]){m.state.modal=modal;assert.match(m.modalHTML(),new RegExp('<input[^>]*id="'+input+'"[^>]*type="password"'),input);}
   m.state.modal={type:'breakdown',breakdownType:'income'};
   const html=m.modalHTML();assert.match(html,/••••••/);assert.doesNotMatch(html,/2,000/);
+});
+
+test('save lock prevents a second click or closing a form during a pending write and unlocks after completion',async()=>{
+  let listener,finish,calls=0;
+  const buttons=[{disabled:false},{disabled:false}];
+  const form={addEventListener:(type,fn)=>{assert.equal(type,'submit');listener=fn;},closest:()=>({querySelectorAll:()=>buttons})};
+  m.bindFormSubmit(form,async()=>{calls++;await new Promise(r=>finish=r);});
+  const event={preventDefault(){}};
+  const first=listener(event);
+  assert.ok(buttons.every(b=>b.disabled));
+  await listener(event);assert.equal(calls,1);
+  finish();await first;assert.ok(buttons.every(b=>!b.disabled));
+  const second=listener(event);assert.equal(calls,2);finish();await second;
 });

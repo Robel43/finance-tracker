@@ -40,7 +40,7 @@ test('service worker must refuse a stylesheet accidentally served as HTML', asyn
     URL,
     caches:{open:async()=>({put:async(req)=>{puts.push(req.url)}})},
     Request:class {constructor(url){this.url=url}},
-    fetch:async req=>({ok:true,headers:{get:()=>req.url.includes('interaction-ui.css')&&badCss?'text/html':req.url.includes('.css')?'text/css':req.url.includes('.js')?'application/javascript':'text/html'}})
+    fetch:async req=>({ok:true,clone:()=>({arrayBuffer:async()=>new ArrayBuffer(0)}),headers:{get:()=>req.url.includes('interaction-ui.css')&&badCss?'text/html':req.url.includes('.css')?'text/css':req.url.includes('.js')?'application/javascript':'text/html'}})
   });
   let install;
   handlers.install({waitUntil:p=>{install=p}});
