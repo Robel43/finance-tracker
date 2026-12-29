@@ -69,3 +69,27 @@ The production candidate preserves the approved UI and theme assets, existing Gi
 Production candidate acceptance runs independently on a disposable local project-path origin, with the exact prior 1.1.0 commit materialized for upgrade and recovery rehearsal. Neither the candidate workflow nor the synthetic test ledger deploys to or writes to the live production site.
 
 The remaining physical-device and Excel-specific checks are not represented as completed by browser-engine automation. Production 1.1.0 data is never modified by these rehearsals.
+
+### Production-specific checks
+
+- 65/65 local Node tests; both production and isolated Beta build validation pass.
+- Production CSS, interaction stylesheet and bundled font remain byte-for-byte identical to the approved Beta design.
+- Actual synthetic BirrTrack CSV opened in LibreOffice Calc: Amharic category/account/note, quoted comma and quotation marks, amount, and no executable spreadsheet formula all verified.
+- Historical user-provided v1 backup revalidated privately with the production source: no validation issues; earlier independent ledger checks are recorded above. The historical file was not committed, sent to CI, or restored into production.
+- Production source retains the original manifest ID, scope, start URL, icon assets and IndexedDB database name. A versioned production asset build is used, with the exact old release exercised by the isolated acceptance workflow.
+- The first production run verified actual upgrades in all three engines but attempted to click the covered center of a stacked card during a new narrow-layout test. The test now clicks the visible card strip, as a user would; the approved card design was not altered.
+
+### Final release-candidate results — PASS
+
+Tested commit: 5a05615f6bf5a1a810946903c2865a27f622e5a7. [GitHub Actions run 52511062692](https://github.com/Robel43/finance-tracker/actions/runs/52511062692), all three jobs successful.
+
+| Check | Chromium | Firefox | WebKit |
+|---|---|---|---|
+| Actual old 1.1.0 export, waiting worker update, v2→v3 migration and record preservation | PASS | PASS | PASS |
+| Clean startup, all main pages and both themes, Home breakdowns and account selection | PASS | PASS | PASS |
+| 320px, long account label, reduced motion, keyboard focus, Escape, 125% zoom | PASS | PASS | PASS |
+| Financial validation, UTF-8 CSV, old backup restore, recovery snapshot and merge | PASS | PASS | PASS |
+| Transfer, loan/repayment, reconciliation, reserve, budget, recurring payment, category and template forms | PASS | PASS | PASS |
+| Network failure, offline launch/write/reload and no uncaught page errors | PASS | PASS | PASS |
+
+Release disposition: all available automated and isolated browser checks passed. Owner approved publication after the remaining available checks. Physical Android/iOS home-screen installation, actual Microsoft Excel, and comparison against the owner's current live production ledger were not directly tested; retain independent backups and verify your own balances after the upgrade. No known blocking issue remains in the tested candidate. Production publication uses the tested application tree, with this documentation-only acceptance record added.
