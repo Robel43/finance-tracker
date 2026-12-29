@@ -1,7 +1,7 @@
 import {assertUnchanged, csvCell} from './lib.js';
 import { assertReservedFunds, STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents, findDuplicate, budgetSummary, allocations, validateSplit, categoryPath, categoryMatches, categoryRollup, groupConversion, validateGoal, goalProgress, SAVINGS_CATEGORY, savingsEntries, savingsAccountDelta, fundedSavings, reservedSavings, recurringDate, recurringId, validateRecurring, nextRecurring, mergeBackupData } from './lib.js';
 const APP_VERSION = '2.0.0-preview.5';
-const UI_REVISION = 'UI.14';
+const UI_REVISION = 'UI.15';
 const IS_BETA = document.documentElement.dataset.channel === 'beta';
 const MONTHS = ['መስከረም','ጥቅምት','ኅዳር','ታኅሣሥ','ጥር','የካቲት','መጋቢት','ሚያዝያ','ግንቦት','ሰኔ','ሐምሌ','ነሐሴ','ጳጉሜ'];
 const MONTHS_EN = ['Meskerem','Tikimt','Hidar','Tahsas','Tir','Yekatit','Megabit','Miazia','Ginbot','Sene','Hamle','Nehase','Pagumen'];
@@ -502,7 +502,7 @@ function compare(){
       </div></div>
       <div class="legend chart-legend">${state.compareMetric==='net'?'<span><i class="dot net-positive"></i>Positive</span><span><i class="dot net-negative"></i>Negative</span>':'<span><i class="dot income"></i>Income</span><span><i class="dot expense"></i>Expenses</span>'}<span class="chart-swipe-hint">Swipe chart ↔</span></div>
       <div class="chart-summary" aria-live="polite"><div class="chart-summary-head"><strong id="compareSelectedTitle">${MONTHS[selectedMonth-1]}${selectedMonth===12?' + ጳጉሜ':''}</strong><span class="muted" id="compareSelectedCount">${selected.tx.length} ${selected.tx.length===1?'entry':'entries'}</span></div>
-        <div class="chart-summary-grid"><div class="chart-stat"><span>Income</span><strong class="income-text" id="compareSelectedIncome">${money(selected.income)}</strong></div><div class="chart-stat"><span>Expenses</span><strong class="expense-text" id="compareSelectedExpense">${money(selected.expense)}</strong></div><div class="chart-stat"><span>Net</span><strong class="${selected.net>=0?'good':'bad'}" id="compareSelectedNet">${money(selected.net)}</strong></div></div>
+        <div class="chart-summary-grid"><div class="chart-stat"><span>Income</span><strong class="income-text" id="compareSelectedIncome">${financialAmount(selected.income)}</strong></div><div class="chart-stat"><span>Expenses</span><strong class="expense-text" id="compareSelectedExpense">${financialAmount(selected.expense)}</strong></div><div class="chart-stat"><span>Net</span><strong class="${selected.net>=0?'good':'bad'}" id="compareSelectedNet">${financialAmount(selected.net)}</strong></div></div>
         <button class="btn small secondary view-month-entries" data-view-compare-month="${selectedMonth}">View this month's entries</button>
       </div>
     </section>
@@ -1297,9 +1297,9 @@ function bind(){
     const title=document.querySelector('#compareSelectedTitle'), count=document.querySelector('#compareSelectedCount'), income=document.querySelector('#compareSelectedIncome'), expense=document.querySelector('#compareSelectedExpense'), net=document.querySelector('#compareSelectedNet'), view=document.querySelector('[data-view-compare-month]');
     if(title) title.textContent=MONTHS[month-1]+(month===12?' + ጳጉሜ':'');
     if(count) count.textContent=`${t.tx.length} ${t.tx.length===1?'entry':'entries'}`;
-    if(income) income.textContent=money(t.income);
-    if(expense) expense.textContent=money(t.expense);
-    if(net){ net.textContent=money(t.net); net.classList.toggle('good',t.net>=0); net.classList.toggle('bad',t.net<0); }
+    if(income) income.innerHTML=financialAmount(t.income);
+    if(expense) expense.innerHTML=financialAmount(t.expense);
+    if(net){ net.innerHTML=financialAmount(t.net); net.classList.toggle('good',t.net>=0); net.classList.toggle('bad',t.net<0); }
     if(view) view.dataset.viewCompareMonth=String(month);
     const ytd=yearTotals(state.reportYear).slice(0,month).reduce((o,x)=>({income:o.income+x.income,expense:o.expense+x.expense,net:o.net+x.net}),{income:0,expense:0,net:0});
     const period=document.querySelector('#compareYtdPeriod'),yi=document.querySelector('#compareYtdIncome'),ye=document.querySelector('#compareYtdExpense'),yn=document.querySelector('#compareYtdNet');

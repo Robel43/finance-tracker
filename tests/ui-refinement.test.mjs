@@ -64,3 +64,17 @@ test('Semantic chart and Home colors share theme tokens; both themes render with
   for(const theme of ['light','dark']){document.documentElement.dataset.theme=theme;for(const page of ['dashboard','compare','analytics','spending']){m.state.page=page;assert.match(m[page](),/<main data-current-page=/)}}
   assert.equal(JSON.stringify(m.state.data),before);
 });
+test('Compare summary keeps full numbers separate from currency, even after month selection',()=>{
+  reset();m.state.page='compare';
+  m.state.data.transactions[1].amount=61464.25;
+  m.state.data.transactions[0].amount=65489;
+  let html=m.compare();
+  assert.match(html,/id="compareSelectedIncome"><span class="amount-number">61,464\.25<\/span><span class="amount-unit">ETB<\/span>/);
+  assert.match(html,/id="compareSelectedExpense"><span class="amount-number">65,489<\/span>/);
+  assert.match(html,/id="compareSelectedNet"><span class="amount-number">-4,024\.75<\/span>/);
+  for(const part of ['income','expense','net'])assert.ok(source.includes('innerHTML=financialAmount(t.'+part+')'));
+  assert.match(css,/\.chart-summary-grid \.chart-stat,[\s\S]*?min-width:min-content;display:flex;flex-direction:column/);
+  assert.match(css,/\.chart-stat \.amount-number,[\s\S]*?white-space:nowrap;overflow-wrap:normal/);
+  m.privacy(true);html=m.compare();
+  assert.match(html,/id="compareSelectedIncome"><span class="amount-number">••••••<\/span>/);
+});
