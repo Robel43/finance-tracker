@@ -1,0 +1,416 @@
+/* Home cash-flow sheets and wallet selection motion.
+   Scoped to these two interactions; existing themes and approved card art are untouched. */
+.flow-sheet-wrap{
+  background:rgba(8,9,15,.58);backdrop-filter:blur(5px);
+  padding:8px;place-items:end center
+}
+html body .modal.flow-sheet{
+  --flow-accent:var(--good);
+  width:min(560px,100%);max-height:min(92dvh,850px);padding:0;
+  display:flex;flex-direction:column;gap:0;overflow:hidden;
+  background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:26px;
+  font-family:inherit
+}
+html body .modal.flow-expense{--flow-accent:var(--bad)}
+.flow-sheet-header{
+  display:flex;align-items:center;gap:10px;flex:none;
+  padding:15px 17px;border-bottom:1px solid var(--line)
+}
+.flow-heading-icon{
+  width:43px;height:43px;border-radius:14px;display:grid;place-items:center;flex:none;
+  background:color-mix(in srgb,var(--flow-accent) 14%,var(--card));color:var(--flow-accent)
+}
+.flow-heading-icon .ui-icon{width:24px;height:24px}
+.flow-sheet-heading{flex:1;min-width:0;display:grid;gap:3px}
+.flow-sheet-heading h2{margin:0;font-size:19px;line-height:1.25;font-weight:750;overflow-wrap:anywhere;letter-spacing:-.4px}
+.flow-sheet-heading small{color:var(--muted);font-size:12px;line-height:1.4}
+.flow-sheet-header :is(.flow-sheet-close,.flow-sheet-back){display:grid;place-items:center;flex:none;width:42px;height:42px;padding:0;border:0;border-radius:13px;background:var(--soft);color:var(--muted)}
+.flow-sheet-header :is(.flow-sheet-close,.flow-sheet-back) .ui-icon{width:22px;height:22px}
+.flow-sheet-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;display:flex;flex-direction:column;gap:13px;padding:17px}
+.flow-sheet-body>*{flex:none;min-width:0}
+.flow-total-card{
+  display:grid;gap:12px;padding:16px 17px;border-radius:20px;
+  border:1px solid color-mix(in srgb,var(--flow-accent) 23%,var(--line));
+  background:radial-gradient(ellipse at 100% 0,color-mix(in srgb,var(--flow-accent) 15%,transparent),transparent 74%),var(--card)
+}
+.flow-total-top{display:flex;align-items:center;justify-content:space-between;gap:7px;font-size:13px;font-weight:650;color:var(--muted)}
+.flow-total-top .ui-icon{width:25px;height:25px;color:var(--flow-accent)}
+.flow-total-amount{color:var(--flow-accent);font-size:clamp(29px,8vw,38px);font-weight:800;line-height:1.17;letter-spacing:-.9px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.flow-total-amount .amount-unit{font-size:.54em;letter-spacing:0;margin-left:4px}
+.flow-total-meta{display:flex;gap:7px;flex-wrap:wrap;align-items:center;color:var(--muted);font-weight:600;font-size:11px}
+.flow-total-meta>span{background:var(--soft);padding:5px 9px;border-radius:8px}
+.flow-section-title{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px}
+.flow-section-title h3{font-size:16px;font-weight:750;letter-spacing:-.25px;margin:0}
+.flow-section-title small{font-size:11px;color:var(--muted)}
+.flow-category-list,.flow-entry-list{display:grid;gap:0;border:1px solid var(--line);border-radius:17px;background:var(--card);overflow:hidden}
+.flow-category-row{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,auto);gap:10px;align-items:center;padding:13px 11px}
+.flow-category-row+.flow-category-row,.flow-entry-row+.flow-entry-row{border-top:1px solid var(--line)}
+.flow-category-row .category-tile{width:38px;height:38px;font-size:20px;border-radius:12px;background:color-mix(in srgb,var(--flow-accent) 13%,var(--card))}
+.flow-category-main,.flow-entry-copy{display:grid;gap:4px;min-width:0}
+.flow-category-main>strong,.flow-entry-copy>strong{font-size:14px;font-weight:750;line-height:1.35;overflow-wrap:anywhere}
+.flow-category-main small,.flow-entry-copy small{font-size:12px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+.flow-category-meter{height:5px;background:var(--soft);border-radius:20px;margin-top:3px;overflow:hidden}
+.flow-category-meter>i{display:block;height:100%;border-radius:20px;background:var(--flow-accent)}
+.flow-row-money{min-width:0;max-width:155px;text-align:right;overflow-wrap:anywhere;color:var(--flow-accent);font-size:14px;font-variant-numeric:tabular-nums;line-height:1.3;font-weight:750}
+.flow-row-money .amount-unit{font-size:.73em;margin-left:2px}
+.flow-entry-link{border:1px solid var(--line);border-radius:16px;background:var(--soft);padding:11px 12px}
+.flow-entry-link .wallet-nav-icon{background:var(--card)}
+.flow-entry-link-copy{display:grid;gap:3px;text-align:left;flex:1;min-width:0}
+.flow-entry-link-copy strong{font-size:13px;font-weight:700}
+.flow-entry-link-copy small{font-size:11px;color:var(--muted)}
+.flow-empty{display:grid;place-items:center;gap:10px;text-align:center;color:var(--muted);border:1px solid var(--line);border-radius:17px;padding:23px 10px;font-size:13px}
+.flow-entry-row{padding:12px 11px;min-width:0}
+.flow-entry-main{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,auto);align-items:start;gap:9px}
+.flow-entry-main .entry-tile{width:38px;height:38px}
+.flow-note{white-space:pre-wrap}
+.flow-entry-splits{display:grid;gap:5px;margin:10px 0 0 45px;padding:9px;border-radius:10px;background:var(--soft);font-size:11px}
+.flow-entry-splits>div{display:flex;justify-content:space-between;gap:7px;align-items:baseline;overflow-wrap:anywhere}
+.flow-entry-splits strong{flex:none;color:var(--flow-accent)}
+.flow-sheet-footer{padding:12px 17px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--card);flex:none}
+.flow-open-entries{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;border-radius:14px;font-size:13px;font-weight:750}
+.flow-open-entries .ui-icon:last-child{margin-left:auto;width:17px;height:17px}
+.flow-open-entries .ui-icon:first-child{margin-right:auto;width:19px;height:19px}
+@media(max-width:420px){
+  .flow-sheet-wrap{padding:4px}
+  .flow-sheet-header{padding:13px 12px;gap:8px}
+  .flow-sheet-heading h2{font-size:18px}
+  .flow-heading-icon{width:39px;height:39px}
+  .flow-sheet-body{padding:14px 12px}
+  .flow-sheet-footer{padding:10px 12px max(10px,env(safe-area-inset-bottom))}
+  .flow-row-money{max-width:112px;font-size:13px}
+  .flow-category-row,.flow-entry-main{gap:7px}
+}
+@media(max-width:350px){
+  .flow-sheet-heading h2{font-size:16px}
+  .flow-category-row,.flow-entry-row{padding-inline:9px}
+  .flow-category-row .category-tile,.flow-entry-main .entry-tile{width:32px;height:32px;font-size:17px}
+  .flow-row-money{max-width:95px;font-size:12px}
+}
+/* Draw & Tuck: full-size faces overlap just as in a physical deck.
+   Keep the approved card artwork, colours, spacing and typography. */
+.wallet-stack{--wallet-step:53px;--wallet-overlap:18px}
+.wallet-stack .wallet-back-stack{display:block;padding:0;min-width:0}
+.wallet-stack .wallet-back-faces{display:grid;grid-auto-rows:var(--wallet-step);padding-bottom:var(--wallet-overlap);overflow:hidden;min-width:0;border-radius:25px}
+.wallet-stack .wallet-scroll-stack{max-height:calc(234px + var(--wallet-overlap));padding:0;scroll-padding:0;scrollbar-width:none}
+.wallet-scroll-stack::-webkit-scrollbar{display:none}
+.wallet-stack [data-wallet-id]{
+  display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;
+  width:100%;min-height:162px;aspect-ratio:2.12;align-self:start;
+  margin:0;border-radius:25px;padding:16px 17px;gap:8px;
+  box-shadow:0 7px 20px #30206040,0 0 0 1px #ffffff20 inset;transform-origin:center;
+}
+.wallet-stack .wallet-front{z-index:2}
+.wallet-stack .wallet-back-stack + .wallet-front,.wallet-stack .wallet-back-stack + .wallet-motion-front-slot{margin-top:calc(-1 * var(--wallet-overlap))}
+.wallet-stack .wallet-peek{z-index:auto}
+.wallet-stack [data-wallet-id]>.art-wallet-head{font-size:20px;gap:10px}
+.wallet-stack [data-wallet-id]>.art-wallet-head .ui-icon{width:28px;height:28px}
+.wallet-stack [data-wallet-id]>.art-wallet-value{
+  align-self:flex-end;text-align:right;font-size:clamp(25px,7vw,36px);max-width:100%;margin-top:auto
+}
+.wallet-stack [data-wallet-id]>.wallet-reserved{font-size:12px;padding:6px 10px}
+.wallet-stack [data-wallet-id] .wallet-art i:first-child{
+  left:-23%;bottom:-42%;height:88%;transform:rotate(17deg);opacity:1;
+  background:repeating-linear-gradient(8deg,transparent 0 7px,#ffffff39 7px 8px),var(--wave-a)
+}
+.wallet-stack [data-wallet-id] .wallet-art i:nth-child(2){right:-21%;bottom:-21%;height:79%;transform:rotate(-21deg)}
+.wallet-stack [data-wallet-id] .wallet-art i:nth-child(3){
+  left:16%;bottom:-60%;height:95%;transform:rotate(-15deg);
+  background:repeating-linear-gradient(-9deg,transparent 0 8px,#ffffff28 8px 9px),var(--wave-b)
+}
+/* The CBE face keeps its approved violet identity during the entire exchange. */
+.wallet-stack .art-cbe{--wallet-a:#514abc;--wallet-b:#a08be9;--wallet-ink:#fff;--wave-a:#c3a7ff9c;--wave-b:#e6d9ffad;--wave-c:#6657d6b0;--wallet-edge:#d9cdffba}
+/* Reuse the original compact artwork in the exposed strip. Only this
+   decorative layer blends during motion; the entire card stays opaque. */
+.wallet-stack .wallet-peek-art{
+  position:absolute;inset:0 0 auto;height:calc(var(--wallet-step) + var(--wallet-overlap));
+  overflow:hidden;pointer-events:none;z-index:-1;opacity:0;
+  background:linear-gradient(138deg,var(--wallet-a),var(--wallet-b));
+  mask-image:linear-gradient(#000 0 var(--wallet-step),transparent 100%)
+}
+.wallet-stack .wallet-peek-art i{
+  display:block;position:absolute;left:-27%;bottom:-53%;width:100%;height:85%;
+  border-radius:50%;transform:rotate(19deg);background:var(--wave-a);border-top:1px solid #fff7;opacity:.25
+}
+.wallet-stack .wallet-peek-art i:nth-child(2){
+  left:auto;right:-15%;bottom:-130%;width:100%;height:220%;
+  background:var(--wave-c);transform:rotate(-25deg);opacity:1
+}
+.wallet-stack .wallet-peek-art i:nth-child(3){
+  left:13%;bottom:-58%;width:107%;height:93%;transform:rotate(-17deg);
+  background:var(--wave-b);opacity:1
+}
+.wallet-stack .wallet-peek .wallet-peek-art{opacity:1}
+html[data-theme=light] .wallet-stack .art-cbe .wallet-peek-art{
+  --wallet-a:#ddd4ff;--wallet-b:#c4b5fb;--wave-a:#8270ee88;--wave-b:#efe4ff9c;--wave-c:#ad8bf8d0
+}
+html[data-theme=light] .wallet-stack .art-cbe .wallet-compact{color:#29204e}
+.wallet-stack .wallet-compact{
+  position:absolute;inset:11px 14px auto;display:flex;align-items:center;justify-content:space-between;
+  gap:8px;pointer-events:none;opacity:0
+}
+.wallet-stack .wallet-compact .art-wallet-head{font-size:15px;min-width:0;gap:8px}
+.wallet-stack .wallet-compact .art-wallet-head .ui-icon{width:22px;height:22px}
+.wallet-stack .wallet-compact .art-wallet-value{font-size:17px;text-align:right;max-width:56%;flex:none;white-space:normal}
+.wallet-stack .wallet-peek .wallet-compact{opacity:1}
+.wallet-stack .wallet-peek>:is(.art-wallet-head,.art-wallet-value,.wallet-reserved){opacity:0}
+.wallet-motion-layer{
+  position:absolute;inset:0;z-index:5;pointer-events:none;
+  clip-path:inset(0 -24px -14px);
+}
+.wallet-stack .wallet-motion-card{
+  position:absolute;top:0;left:0;pointer-events:auto;will-change:transform;
+  margin:0;max-height:none;transition:none;
+}
+.wallet-motion-slot{min-width:0;pointer-events:none}
+.wallet-motion-front-slot{width:100%}
+.wallet-stack .art-wallet:active{filter:brightness(1.025)}
+@media(min-width:500px){
+  .wallet-stack{--wallet-step:60px}
+  .wallet-stack [data-wallet-id]{max-height:220px}
+  .wallet-stack .wallet-motion-card{max-height:none}
+}
+@media(max-width:360px){
+  .wallet-stack [data-wallet-id]{padding:14px}
+  .wallet-stack .wallet-compact{inset:11px 11px auto}
+  .wallet-stack .wallet-compact .art-wallet-value{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){.wallet-stack .art-wallet{transition:none!important}}
+
+/* Cross-page consistency: use the same content measure, control spacing,
+   and tokenized surfaces as Home, Accounts and More; no palette overrides. */
+main:is([data-current-page="compare"],[data-current-page="analytics"],[data-current-page="spending"]){
+  width:min(620px,100%);padding:8px 14px 24px;overflow-x:hidden
+}
+main:is([data-current-page="analytics"],[data-current-page="spending"]) .insight-page-head,
+main[data-current-page="compare"] .compare-page-head{margin:2px 0 14px}
+main:is([data-current-page="analytics"],[data-current-page="spending"],[data-current-page="compare"]) .page-head h1{
+  font-size:27px;font-weight:750;letter-spacing:-.8px;line-height:1.2
+}
+main:is([data-current-page="analytics"],[data-current-page="spending"]) .home-month-switcher{margin-bottom:15px;max-width:100%;min-width:0}
+main:is([data-current-page="analytics"],[data-current-page="spending"]) .card{min-width:0;margin-bottom:12px}
+main:is([data-current-page="analytics"],[data-current-page="spending"]) .card h2{margin:0 0 12px;font-size:17px;font-weight:750;letter-spacing:-.3px}
+main:is([data-current-page="analytics"],[data-current-page="spending"]) .card .statline{align-items:baseline;gap:9px;padding:7px 0}
+main:is([data-current-page="analytics"],[data-current-page="spending"]) .statline>span{min-width:0;flex:1;overflow-wrap:anywhere;font-size:13px;color:var(--muted)}
+main:is([data-current-page="analytics"],[data-current-page="spending"]) .statline>strong{min-width:0;max-width:50%;text-align:right;font-size:13px;overflow-wrap:anywhere}
+main[data-current-page="spending"] .menu-row>span{min-width:0;flex:1;overflow-wrap:anywhere}
+main[data-current-page="spending"] .menu-row>strong{max-width:45%;text-align:right;overflow-wrap:anywhere}
+main[data-current-page="spending"] [data-spend-history]{width:100%;min-height:44px;margin-top:10px;border-radius:13px}
+main[data-current-page="spending"] .ring-center{padding:25px;gap:4px;text-align:center}
+main[data-current-page="spending"] .ring-center strong{font-size:clamp(17px,5vw,24px);max-width:100%;overflow-wrap:anywhere}
+main[data-current-page="spending"] .ring-center small{max-width:95%;overflow-wrap:anywhere}
+main[data-current-page="analytics"] .trend-v2{overscroll-behavior-x:contain;scrollbar-width:thin}
+main[data-current-page="analytics"] .trend-v2 button{border-radius:10px;min-width:48px;flex-basis:48px}
+main[data-current-page="analytics"] .trend-v2 button[aria-pressed=true]{background:color-mix(in srgb,var(--brand) 9%,var(--card))}
+main[data-current-page="analytics"] .trend-v2 button[aria-pressed=true] small{color:var(--brand);font-weight:700}
+main[data-current-page="analytics"] .trend-v2 button:focus-visible{outline-offset:-2px}
+main[data-current-page="analytics"] .trend-summary p.muted{font-size:11px}
+main[data-current-page="compare"] .compare-ytd>*{min-width:0}
+main[data-current-page="compare"] .compare-ytd .kpi-value{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+main[data-current-page="compare"] .chart-summary-grid>*{min-width:0}
+main[data-current-page="compare"] .chart-summary-grid strong{overflow-wrap:anywhere}
+main[data-current-page="compare"] .compare-chart-title{flex-wrap:wrap}
+main[data-current-page="compare"] .compare-metric-tabs{max-width:100%}
+
+/* Harden all shared sheets against long imported names and narrow displays. */
+html body .modal.detail-view-modal{width:min(560px,100%);border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.detail-view-modal .section-title{position:sticky;top:-17px;z-index:2;padding:7px 0;background:var(--card)}
+.detail-view-modal .section-title h2{min-width:0;overflow-wrap:anywhere}
+.detail-view-modal .section-title .icon-btn{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:13px;padding:0}
+.sheet-form-footer .btn{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.flow-entry-splits>div>span{min-width:0;overflow-wrap:anywhere}
+.flow-entry-splits strong{max-width:48%;overflow-wrap:anywhere;text-align:right}
+html body .flow-sheet .flow-open-entries{display:flex;width:100%;min-width:0}
+.flow-sheet .flow-row-money .amount-number{max-width:100%;overflow-wrap:anywhere}
+html.private-amounts .flow-sheet :is(.flow-total-amount,.flow-row-money){color:var(--muted)}
+/* Match the gentle content transition across reporting pages. */
+html.month-transition::view-transition-old(*){animation-duration:820ms}
+html.month-transition::view-transition-new(*){animation-duration:820ms}
+@media(max-width:380px){
+  main:is([data-current-page="compare"],[data-current-page="analytics"],[data-current-page="spending"]){padding-inline:11px}
+  .flow-category-row,.flow-entry-main{grid-template-columns:auto minmax(0,1fr) minmax(0,40%)}
+  .flow-category-main>strong,.flow-entry-copy>strong{font-size:13px}
+  .flow-row-money{max-width:100%}
+  .flow-category-main small,.flow-entry-copy small{font-size:11px}
+}
+@media(max-width:350px){
+  .flow-sheet-header{gap:6px}
+  .flow-heading-icon:not(.flow-empty .flow-heading-icon){width:33px;height:33px}
+  .flow-sheet-header :is(.flow-sheet-close,.flow-sheet-back){width:38px;height:38px}
+  .flow-category-row,.flow-entry-main{gap:6px}
+}
+@media(prefers-reduced-motion:reduce){
+  .wallet-stack .art-wallet,.flow-sheet,.modal-wrap .modal{animation:none!important;transition:none!important}
+}
+
+/* UI.14 — one semantic pair, with theme-appropriate contrast.
+   The approved brand, card surfaces, wallet artwork and category colors stay intact. */
+:root,html[data-theme=light]{--good:#007b55;--chart-income:var(--good);--chart-expense:var(--bad)}
+html[data-theme=dark]{--chart-income:var(--good);--chart-expense:var(--bad)}
+html body .home-flow-item.income .flow-icon,
+html body .home-quick.income>span,
+html body .recent-icon.income{
+  color:var(--chart-income);background:color-mix(in srgb,var(--chart-income) 14%,var(--card))
+}
+html body .home-flow-item.expense .flow-icon,
+html body .home-quick.expense>span{
+  color:var(--chart-expense);background:color-mix(in srgb,var(--chart-expense) 14%,var(--card))
+}
+.home-flow-item.income .flow-text strong{color:var(--chart-income)}
+.home-flow-item.expense .flow-text strong{color:var(--chart-expense)}
+/* Keep the violet hero artwork, while providing a readable base for its totals. */
+html[data-theme=dark] .home-balance-flow{background:rgba(30,26,62,.83)}
+html body .balance-net:not(.masked){color:var(--chart-income);background:color-mix(in srgb,var(--chart-income) 12%,var(--card))}
+html body .balance-net.negative:not(.masked){color:var(--chart-expense);background:color-mix(in srgb,var(--chart-expense) 12%,var(--card))}
+html body .modal.flow-sheet{--flow-accent:var(--chart-income)}
+html body .modal.flow-expense{--flow-accent:var(--chart-expense)}
+html body .modal.flow-savings{--flow-accent:var(--brand)}
+main[data-current-page="analytics"] .trend-v2 i{background:var(--chart-expense);opacity:.65}
+main[data-current-page="analytics"] .trend-v2 button[aria-pressed=true] i{background:var(--chart-expense);opacity:1}
+.vbar.net.positive,.dot.net-positive{background:var(--chart-income)}
+.vbar.net.negative,.dot.net-negative{background:var(--chart-expense)}
+html.private-amounts .home-flow-item .flow-text strong{color:inherit}
+html.private-amounts .vbar{visibility:hidden}
+
+/* Entries: a single touch target per ledger row; detailed content and actions
+   are moved into the sheet rather than repeating at the bottom of every row. */
+.entry-record.entry-record-button{
+  display:block;width:100%;text-align:left;min-height:62px;
+  background:transparent;color:var(--ink);font:inherit;border:0;border-radius:0;
+  padding:9px 10px;cursor:pointer
+}
+.entry-record-button+.entry-record-button{border-top:1px solid var(--line)}
+.entry-record-button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.entry-record-button:active{background:color-mix(in srgb,var(--brand) 8%,var(--card))}
+.entry-record-button .entry-main{align-items:center;gap:8px}
+.entry-record-button .entry-tile{width:39px;height:39px;font-size:20px}
+.entry-record-button .entry-text{gap:3px;overflow:hidden}
+.entry-record-button .entry-text>strong,.entry-record-button .entry-text>small{
+  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+.entry-record-button .entry-amount{max-width:40%}
+.entry-chevron{display:grid;place-items:center;color:var(--muted);flex:none}
+.entry-chevron .ui-icon{width:15px;height:15px}
+main[data-current-page="transactions"] .entry-scope{margin-bottom:9px}
+main[data-current-page="transactions"] .home-month-switcher{margin-bottom:10px}
+main[data-current-page="transactions"] .entry-search-row{margin-bottom:12px}
+main[data-current-page="transactions"] .entry-date-group{margin-bottom:10px}
+main[data-current-page="transactions"] .entry-date-group h3{margin-bottom:5px}
+main[data-current-page="transactions"] .entry-list-heading{margin-bottom:7px}
+.entry-detail-total{display:grid;gap:12px;padding:15px;border:1px solid var(--line);border-radius:18px;
+  background:linear-gradient(125deg,color-mix(in srgb,var(--flow-accent) 9%,var(--card)),var(--card))}
+.entry-detail-total>div{display:flex;align-items:center;gap:10px;min-width:0}
+.entry-detail-total>div>div{display:grid;gap:3px;min-width:0}
+.entry-detail-total>div strong{font-size:16px;overflow-wrap:anywhere}
+.entry-detail-total>div small{font-size:12px;color:var(--muted)}
+.entry-detail-total .entry-amount{font-size:clamp(25px,7vw,34px);text-align:left;max-width:100%;line-height:1.25}
+.entry-detail-total .amount-unit{font-size:.48em;margin-left:4px}
+.entry-detail-facts{margin:0;display:grid;gap:0;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.entry-detail-facts>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 13px}
+.entry-detail-facts>div+div{border-top:1px solid var(--line)}
+.entry-detail-facts dt{color:var(--muted);font-size:12px;flex:none}
+.entry-detail-facts dd{margin:0;font-size:13px;font-weight:650;text-align:right;max-width:70%;overflow-wrap:anywhere}
+.entry-detail-facts>.entry-detail-note{display:grid;gap:5px}
+.entry-detail-note dd{max-width:100%;text-align:left;white-space:pre-wrap}
+.entry-detail-section{display:grid;gap:7px}
+.entry-detail-section h3{font-size:14px;margin:0}
+.entry-detail-section .entry-allocations{margin:0;padding:11px;gap:9px}
+.entry-detail-section .entry-allocations>div{font-size:13px}
+.entry-detail-section .entry-tags span{font-size:12px;padding:6px 9px}
+.entry-detail-actions{display:flex;gap:8px;padding:11px 15px max(11px,env(safe-area-inset-bottom));border-top:1px solid var(--line);flex:none}
+.entry-detail-actions>.btn{width:100%}
+.entry-detail-action{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+  min-width:0;min-height:58px;border:1px solid var(--line);border-radius:13px;background:var(--soft);color:var(--ink);
+  font:inherit;font-size:12px;font-weight:700;padding:7px 4px;cursor:pointer}
+.entry-detail-action .ui-icon{width:21px;height:21px}
+.entry-detail-action.entry-edit-action{background:var(--brand);color:var(--onbrand);border-color:var(--brand)}
+.entry-detail-action.entry-delete{color:var(--bad);background:color-mix(in srgb,var(--bad) 7%,var(--card));border-color:color-mix(in srgb,var(--bad) 22%,var(--line))}
+@media(max-width:380px){
+  .entry-record.entry-record-button{padding:8px 9px;min-height:59px}
+  .entry-record-button .entry-tile{width:36px;height:36px;font-size:19px}
+  .entry-record-button .entry-main{gap:6px}
+  .entry-record-button .entry-amount{font-size:13px}
+  .entry-record-button .entry-chevron .ui-icon{width:13px;height:13px}
+}
+
+/* Short transaction form. Essential fields (including Note) come first.
+   All quick amounts are reachable in a single horizontal scroll row. */
+.tx-modal.form-sheet .sheet-header{padding:11px 14px}
+.tx-modal.form-sheet .sheet-title-icon{width:37px;height:37px;border-radius:12px}
+.tx-modal.form-sheet .sheet-form-body{padding:12px 14px;gap:10px}
+.tx-modal.form-sheet .sheet-form-footer{padding:10px 14px max(10px,env(safe-area-inset-bottom))}
+.tx-modal.form-sheet .tx-type-toggle{padding:4px;gap:4px}
+.tx-modal.form-sheet .tx-type-toggle button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:5px 8px;font-size:13px}
+.tx-modal.form-sheet .tx-type-toggle .ui-icon{width:18px;height:18px}
+.tx-modal.form-sheet .amount-entry{gap:4px}
+.tx-modal.form-sheet .form-money-control{min-height:54px;padding:3px 12px}
+html body .tx-modal.form-sheet .form-money-control input{font-size:25px;min-height:44px;padding:5px 0}
+.tx-modal.form-sheet .tx-quick-row{display:grid;gap:3px;min-width:0}
+.tx-quick-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tx-quick-heading>span{font-size:11px;color:var(--muted);font-weight:650}
+.tx-quick-heading .account-text-button,.tx-modal .tx-date-head .account-text-button{min-height:27px;padding:3px 0;font-size:12px}
+.tx-modal.form-sheet .amount-chips{display:flex;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;
+  scrollbar-width:thin;gap:6px;padding:1px 1px 4px;max-width:100%}
+.tx-modal.form-sheet .amount-chips .chip{flex:0 0 auto;white-space:nowrap;min-height:35px;padding:6px 10px;font-size:12px}
+.tx-modal.form-sheet .amount-chips .recent-amount{border-style:dashed}
+.tx-modal.form-sheet .tx-main-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.tx-modal.form-sheet .field{gap:4px}
+html body .tx-modal.form-sheet :is(select:not(.visually-hidden),input:not(#txAmount),textarea){min-height:42px;padding-block:8px;font-size:13px}
+html body .tx-modal.form-sheet #txNote{min-height:46px;max-height:160px;resize:vertical;line-height:1.4}
+.tx-modal .tx-date-block{display:grid;gap:3px}
+.tx-modal.form-sheet .tx-date-head{margin:0!important;display:flex;align-items:center;justify-content:space-between}
+.tx-modal.form-sheet .tx-date-grid{grid-template-columns:1fr;gap:0}
+.tx-modal.form-sheet .form-date-grid{grid-template-columns:minmax(68px,.95fr) minmax(0,1.65fr) minmax(50px,.6fr);gap:6px}
+.tx-modal.form-sheet .form-date-grid label{font-size:10px}
+.tx-modal .tx-extra-toggle{display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--soft);color:var(--brand);
+  border-radius:11px;padding:8px 11px;text-align:left;font:inherit;font-size:12px;font-weight:700;min-height:41px}
+.tx-modal .tx-extra-toggle .ui-icon{width:16px;height:16px}
+.tx-modal .tx-extras{display:grid;gap:10px}
+.tx-modal .tx-extras[hidden]{display:none!important}
+.tx-modal.form-sheet #splitPanel[hidden]{display:none!important}
+@media(max-width:350px){
+  .tx-modal.form-sheet .sheet-form-body{padding:10px;gap:8px}
+  .tx-modal.form-sheet .tx-main-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .tx-modal.form-sheet .form-date-grid{grid-template-columns:minmax(65px,1fr) minmax(0,1.5fr) minmax(44px,.65fr)}
+}
+
+/* Insights: chart is the first card, no oversized cards above it.
+   Year-to-date totals use one compact, three-column surface below the chart. */
+main[data-current-page="compare"] .compare-chart-card{margin:0 0 12px;padding:13px;border:1px solid var(--line);border-radius:20px}
+main[data-current-page="compare"] .compare-chart-title h2{font-size:16px;font-weight:750;line-height:1.3;margin:0}
+main[data-current-page="compare"] .compare-chart-title{gap:8px;margin-bottom:5px}
+main[data-current-page="compare"] .compare-metric-tabs{display:flex;gap:4px}
+main[data-current-page="compare"] .compare-metric-tabs .tab{font-size:12px;padding:7px 9px;min-height:34px}
+main[data-current-page="compare"] .annual-chart{height:212px}
+main[data-current-page="compare"] .month-bars{height:160px}
+main[data-current-page="compare"] .chart-legend{gap:9px;margin:7px 0 0;font-size:12px}
+main[data-current-page="compare"] .chart-swipe-hint{width:auto;margin-left:auto;font-size:10px}
+main[data-current-page="compare"] .chart-summary{background:var(--soft);margin-top:9px;padding:10px}
+/* Let wide values claim space or move to the next line rather than breaking digits.
+   Labels are always above their value, including under the legacy 360px breakpoint. */
+main[data-current-page="compare"] .chart-summary-grid,
+main[data-current-page="compare"] .compare-ytd-card .compare-ytd{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+main[data-current-page="compare"] .chart-summary-grid .chart-stat,
+main[data-current-page="compare"] .compare-ytd-card .compare-ytd>div{flex:1 1 0;min-width:min-content;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:6px;padding:10px 8px;background:var(--card);border:1px solid var(--line);border-radius:11px}
+main[data-current-page="compare"] .chart-stat>span,
+main[data-current-page="compare"] .compare-ytd-card .compare-ytd>div>span{font-size:11px;line-height:1.3;color:var(--muted);margin:0}
+main[data-current-page="compare"] .chart-stat strong,
+main[data-current-page="compare"] .compare-ytd-card .compare-ytd strong{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 4px;font-size:clamp(14px,4vw,17px);font-weight:800;line-height:1.35;overflow-wrap:normal;font-variant-numeric:tabular-nums;max-width:100%}
+main[data-current-page="compare"] .chart-stat .amount-number,
+main[data-current-page="compare"] .compare-ytd-card .compare-ytd .amount-number{display:block;white-space:nowrap;overflow-wrap:normal;font-size:inherit;font-weight:inherit;color:inherit;margin:0}
+main[data-current-page="compare"] .chart-stat .amount-unit,
+main[data-current-page="compare"] .compare-ytd-card .compare-ytd .amount-unit{display:block;font-size:.65em;line-height:1.2;color:var(--muted);margin:0;white-space:nowrap}
+main[data-current-page="compare"] .view-month-entries{min-height:38px;margin-top:8px}
+main[data-current-page="compare"] .compare-ytd-card{padding:13px;border:1px solid var(--line);border-radius:18px}
+.compare-ytd-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.compare-ytd-head h2{font-size:15px;font-weight:750;margin:0}
+.compare-ytd-head small{font-size:11px;color:var(--muted)}
+@media(max-width:480px){
+  main[data-current-page="compare"] .chart-stat strong,
+  main[data-current-page="compare"] .compare-ytd-card .compare-ytd strong{flex-direction:column;align-items:flex-start;gap:3px}
+}
+@media(max-width:380px){
+  main[data-current-page="compare"] .compare-chart-card{padding:10px}
+  main[data-current-page="compare"] .compare-chart-title{flex-direction:column;align-items:stretch}
+  main[data-current-page="compare"] .compare-metric-tabs{width:100%;margin-left:0}
+  main[data-current-page="compare"] .compare-metric-tabs .tab{flex:1}
+}

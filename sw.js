@@ -1,12 +1,30 @@
-const CACHE = 'birrtrack-1.1.0';
+const CACHE = 'birrtrack-2.0.0-ui.20';
 const ASSETS = [
-  './', './index.html', './styles.css', './app.js', './lib.js', './manifest.webmanifest',
+  './', './index.html', './styles.2.0.0-ui.20.css', './interaction-ui.2.0.0-ui.20.css', './PlusJakartaSans.ttf', './OFL.txt', './app.2.0.0-ui.20.js', './lib.2.0.0-ui.20.js', './manifest.webmanifest',
   './icons/birrtrack-192-v2.png', './icons/birrtrack-512-v2.png'
 ];
 
 // 'reload' skips the HTTP cache, so a new version never installs stale files.
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))));
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    const responses = [];
+    // Verify and drain each response before starting another request. This
+    // prevents a constrained browser's connection pool from stalling install.
+    for (const u of ASSETS) {
+      const request = new Request(new URL(u, self.registration.scope).href, { cache: 'reload' });
+      const response = await fetch(request);
+      if (!response.ok) throw new Error('Missing app asset: ' + u);
+      const mime = response.headers.get('content-type') || '';
+      // Pages' SPA fallback can return HTML for a missing CSS or module URL.
+      // Do not activate an incomplete or mixed-version offline application.
+      if (/\.css(?:\?|$)/.test(u) && !/^text\/css\b/i.test(mime)) throw new Error('Invalid stylesheet: ' + u);
+      if (/\.js(?:\?|$)/.test(u) && !/(?:java|ecma)script/i.test(mime)) throw new Error('Invalid script: ' + u);
+      await response.clone().arrayBuffer();
+      responses.push([request,response]);
+    }
+    for (const [request,response] of responses) await cache.put(request,response);
+  })());
 });
 
 // The new version waits until the user taps "Update now" or fully closes the app.
@@ -25,7 +43,7 @@ self.addEventListener('fetch', event => {
   event.respondWith(caches.open(CACHE).then(async cache => {
     const cached = await cache.match(event.request);
     if (cached) return cached;
-    if (event.request.mode === 'navigate') return fetch(event.request).catch(() => cache.match('./index.html'));
+    if (event.request.mode === 'navigate') return fetch(event.request).catch(() => cache.match(new URL('./index.html',self.registration.scope).href));
     return fetch(event.request);
   }));
 });

@@ -1,0 +1,42 @@
+name: Production candidate acceptance (no deploy)
+on:
+  push:
+    branches: ['release/v2.0.0-candidate']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    if: github.ref == 'refs/heads/release/v2.0.0-candidate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: chromium
+            desktop: ''
+          - browser: firefox
+            desktop: '1'
+          - browser: webkit
+            desktop: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/*.test.mjs
+      - run: python3 build-beta.py --production
+      - name: Materialize exact previous production release for isolated upgrade rehearsal
+        run: |
+          mkdir -p legacy-production
+          git archive 8d4d4820063bf91513ffd121489c5494b0be6032 | tar -x -C legacy-production
+      - run: npm install --no-save --no-package-lock playwright@1.56.1
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node tests/browser-acceptance.mjs
+        env:
+          PRODUCTION: '1'
+          BROWSER: ${{ matrix.browser }}
+          DESKTOP: ${{ matrix.desktop }}

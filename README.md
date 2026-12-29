@@ -1,251 +1,103 @@
 # BirrTrack — Ethiopian Calendar Personal Finance Tracker
 
-BirrTrack is a lightweight, dependency-free personal finance Progressive Web App (PWA) built for Ethiopian calendar-based money tracking. It runs entirely in the browser, works offline after installation, and stores financial data locally on the device using IndexedDB.
+**Version 2.0.0** · Local-first, installable Progressive Web App (PWA)
 
-**Live app:** https://robel43.github.io/finance-tracker/
+- **Production:** [robel43.github.io/finance-tracker](https://robel43.github.io/finance-tracker/)
+- **Isolated Beta:** [birrtrack-beta.pages.dev](https://birrtrack-beta.pages.dev/)
+- [Release history](CHANGELOG.md) · [Release acceptance and upgrade evidence](RELEASE_ACCEPTANCE.md)
 
-## Core features
+BirrTrack helps you track personal finances in Ethiopian birr (ETB) using the Ethiopian calendar. It runs entirely in your browser, stores its data locally in IndexedDB, and can work offline after its initial successful online load. No registration or server database is required.
 
-- Ethiopian calendar date entry with all 13 months
-- Pagumen transactions included in Nehase for monthly financial reporting
-- Income and expense tracking
-- Custom income and expense categories with emoji labels
-- Multiple accounts such as bank accounts, mobile wallets, and cash
-- Account-to-account transfers
-- Personal loans and principal repayment tracking
-- JSON backup and restore
-- CSV transaction export
-- Fully local IndexedDB storage
-- Installable PWA with offline service worker
-- Responsive mobile interface
-- Light mode and persistent dark mode
+## What's new in 2.0.0
 
-## Dashboard
+- Redesigned Home and a selectable stack of distinctive account cards in the approved Porcelain light and Midnight Violet dark themes.
+- Consistent mobile forms, dedicated account details, more compact Entries, and income/expense breakdown sheets.
+- Interactive comparison, cash-flow/asset trends, and spending analysis.
+- Monthly budgets, category hierarchy, transaction splits and tags, templates, recurring payments, savings goals, loans and reconciliation.
+- Private amounts start hidden; use the eye button to reveal balances and monetary form fields.
+- Stronger financial-data validation, duplicate-submission protection, guarded edits, backup/merge validation, and recovery snapshots.
+- Physically versioned app assets, safer service-worker updates and a readable startup recovery screen.
+- UTF-8 BOM in CSV exports so Amharic text is recognized by spreadsheet software.
 
-The redesigned dashboard gives a quick monthly financial overview:
+## Using BirrTrack
 
-- Total available balance across all accounts
-- Monthly Income, Expenses, and Net
-- Outstanding money loaned to other people
-- Savings rate
-- Highest expense category
-- Expense change compared with the previous month
-- Average monthly expense
-- Six-month Income vs Expenses trend
-- Recent transactions
-- Expense-category summary
-- Quick logging from recurring templates
+| Section | What you can do |
+| --- | --- |
+| Home | Review available-to-spend balances, monthly income, expenses and net; change the reporting month; inspect income/expense breakdowns; jump to accounts and quick actions. |
+| Entries | Add, edit, duplicate or delete income and expenses; select an individual entry to access actions; search and filter, add notes and tags, split entries across categories. |
+| Accounts | Tap stacked cards to select an account, view its history, manage it, transfer money between accounts, reconcile balances and review transfer/reconciliation history. |
+| Insights | Compare annual and monthly results, explore day/week/month trends, and review spending distribution. |
+| More | Manage budgets, savings goals, recurring payments, loans, categories, transaction templates, backup/recovery and settings. |
 
-### Income and expense breakdown
+### Ethiopian calendar and financial rules
 
-The **Income** and **Expenses** cards on the dashboard are interactive.
+- Dates support all 13 Ethiopian months, including the correct length of Pagumen. Monthly financial reports include Pagumen in Nehase. Date entry still distinguishes the two months.
+- Internal account transfers, loan principal and repayments, reconciliation adjustments, and savings movements are not ordinary income or expenses.
+- A savings reservation stays in its actual account but reduces available spending. Transfers into a real savings account move money between accounts; they do not create additional assets. Historical envelope movements retain their original effects; ordinary ledger changes cannot worsen a reserved-fund shortfall; release reserved money first.
+- Recurring payment reminders are in-app only. Confirm the actual payment/receipt to create one normal transaction. Monthly and quarterly schedules count Ethiopian months, including Pagumen. Pause, skip or resume occurrences without posting a transaction automatically.
+- Budgets are expense plans, not money movements. Select a reporting month to see spending against limits.
+- Recorded assets represent recorded account balances and applicable tracked savings/loans, not a complete calculation of your net worth.
 
-Tap **Income** or **Expenses** to see the selected month's overall breakdown. Entries using the same category are automatically combined into one monthly category total.
+### Appearance and accessibility
 
-For example, if Transportation is entered several times during the month, BirrTrack shows one combined **Transportation** total.
+The sun/moon switch changes the theme and remembers the preference. The approved account card motion is intentionally paced; the app respects the operating system's reduced-motion setting. The app bundles Plus Jakarta Sans under the [SIL Open Font License](OFL.txt). The balance eye is visual privacy, not encryption, authentication or a device lock.
 
-Each category breakdown shows:
+## Installation and updates
 
-- Combined monthly amount
-- Number of entries in that category
-- Percentage of total monthly income or expenses
-- A proportional visual bar
-- Expandable individual entries
-- A shortcut to open the Transactions page already filtered to that month and type
+1. Open the **production link** in Chrome on Android or Safari on iPhone.
+2. Wait for the initial online load to finish.
+3. Choose **Install app / Add to Home screen** in Chrome, or **Share → Add to Home Screen** in Safari.
+4. Launch the installed icon. The first online visit prepares the offline cache.
 
-## Financial insights
+When an update is offered, save or close unfinished forms, select **Update now** and let BirrTrack reload. If the browser still displays a previous version, close all BirrTrack tabs and installed app windows, then reopen while online.
 
-BirrTrack calculates useful insights directly from your local transaction data:
+**Do not clear site data or browser storage to update the app. Clearing storage can erase your financial records.** If the app has trouble opening, use Retry and keep your records intact.
 
-- Monthly savings rate
-- Top expense category
-- Expense increase or decrease compared with the previous month
-- Average monthly expense for the selected Ethiopian year
-- Six-month Income vs Expenses trend
+## Backup, restore and migration
 
-The six-month chart is interactive. Tap an Income or Expenses bar to display its exact ETB value.
+Your data remains on the device and in the browser profile where you entered it. BirrTrack does not sync between devices or automatically share data between Beta and production. Export a separate JSON file and restore a copy on the intended origin if you choose to move data.
 
-## Compare
+- Go to **More → Backup & recovery → Export JSON backup**. Keep regular copies somewhere safe, outside browser storage.
+- **Restore JSON backup** replaces the local dataset only after validation and confirmation. Verify the preview carefully.
+- **Merge backup** adds non-conflicting records. Identical IDs are deduplicated; conflicting IDs abort the merge. Independently created logical duplicates with different IDs require manual review.
+- Recovery snapshots retain the last three local recovery points and are created before replacement operations and supported in-app updates. They are not a substitute for external backups: clearing browser storage can remove them too.
+- CSV is intended for spreadsheet analysis, not complete disaster recovery; export JSON for all records and configuration.
 
-The Compare page supports both annual and month-to-month analysis:
+### Upgrading from 1.1.0
 
-- Year-to-date Income
-- Year-to-date Expenses
-- Year-to-date Net
-- Interactive annual Income vs Expenses chart
-- Net-only chart mode
-- Tap a month to view its exact Income, Expenses, Net, and entry count
-- Open the selected month's transactions directly
-- Compare any two Ethiopian financial months
-- Compare expense-category movement between two months
+1. If you are still on 1.1.0, export JSON from **Settings → Backup & restore** before updating. Keep this file independently.
+2. Update at the **same production URL**, keeping the existing browser profile and storage. Version 2.0.0 makes an additive IndexedDB schema upgrade from v2 to v3, keeping the original database name and installed app identity.
+3. Check balances and recent entries after the update. Version 2 accepts validated backup formats v1 through v6 and exports v6.
+4. Export a fresh version 6 backup once the upgraded records are confirmed.
 
-Pagumen remains included in Nehase for financial reporting.
+**Do not downgrade an upgraded browser database to 1.1.0.** That older app does not support schema v3 or all v6 records. Recover using a schema-3-compatible release and a separate backup. Never delete the only copy of the ledger. If a temporary older app is absolutely necessary, use a disposable separate profile and a pre-upgrade v1 export, not live v3 storage.
 
-## Accounts and balance history
+## Privacy and limitations
 
-Each account has its own calculated balance based on:
+BirrTrack includes no analytics, ads, external font requests, accounts, cloud database or remote financial-data API. The app downloads its own static assets; financial calculations and records stay on your device unless you explicitly export or transfer them. Browser storage is not an encrypted vault, can be affected by browser policies or device loss, and should not be your only copy of important financial records.
 
-- Opening balance
-- Income
-- Expenses
-- Loans given
-- Loan repayments received
-- Transfers between accounts
+## Run locally and build
 
-Tap **History** on an account to see:
+No runtime dependencies or backend are required. Production is a static GitHub Pages project under **/finance-tracker/**. Clone the repository into a directory named `finance-tracker`, then serve its parent:
 
-- Monthly closing-balance history
-- Recent account activity
-- Incoming and outgoing transfers
-- Loan activity
-- Income and expense movements
-
-Accounts that are still referenced by transactions, loans, repayments, transfers, or templates are protected from accidental deletion.
-
-## Faster transaction entry
-
-BirrTrack is designed for frequent manual entry on a phone.
-
-The transaction form includes:
-
-- Separate Income / Expense toggle
-- Large mobile-friendly amount field
-- Quick-add amount buttons
-- Recent amount shortcuts
-- Last-used account and category defaults
-- **Today** shortcut for the Ethiopian date
-- Repeat a recent transaction
-- Duplicate and edit existing transactions
-- Search and filtering by text, type, account, and category
-- Monthly-first transaction history with an All time option
-
-## Recurring templates
-
-Create reusable entries from **Settings → Recurring templates** for transactions such as:
-
-- Salary
-- Rent
-- Internet
-- Transport
-- Regular household expenses
-
-Saved templates appear in the Dashboard's **Quick log** section for one-tap entry.
-
-## Dark mode
-
-BirrTrack includes Light and Dark themes.
-
-Use the moon/sun button in the top bar or the Appearance option in Settings. The selected theme is remembered on the device. On first use, BirrTrack can follow the device's preferred color scheme.
-
-## Install on Android
-
-1. Open Chrome on your phone.
-2. Visit https://robel43.github.io/finance-tracker/
-3. Wait for the app to finish loading.
-4. Open Chrome's menu.
-5. Choose **Install app** or **Add to Home screen**.
-6. Confirm installation.
-7. Open BirrTrack from the new home-screen icon.
-
-After the first successful online load, BirrTrack can operate offline.
-
-## Install on iPhone
-
-1. Open Safari.
-2. Visit https://robel43.github.io/finance-tracker/
-3. Tap **Share**.
-4. Choose **Add to Home Screen**.
-5. Confirm **Add**.
-6. Launch BirrTrack from the home-screen icon.
-
-## Run locally
-
-Because BirrTrack is configured for the GitHub Pages project path **/finance-tracker/**, the easiest local setup is to serve the parent folder of the repository.
-
-Example:
-
-```text
-Projects/
-└── finance-tracker/
-    ├── index.html
-    ├── app.js
-    ├── styles.css
-    ├── manifest.webmanifest
-    └── sw.js
+```sh
+python3 -m http.server 8080
 ```
 
-From the **Projects** folder run:
+Open `http://localhost:8080/finance-tracker/`. This is a different origin from production; use disposable test records.
 
-```bash
-python -m http.server 8080
+Source: `app.js`, `lib.js`, `styles.css`, `interaction-ui.css`, `build-source/index.html` and `build-source/sw.js`. Production root HTML, worker and physically revisioned assets are generated from those sources. Preserve the app's manifest ID, scope and start URL to retain the installed PWA identity.
+
+```sh
+python3 build-beta.py --production  # dist-production/ for GitHub Pages project path
+python3 build-beta.py              # dist/ for isolated Beta origin
+node --test tests/*.test.mjs       # Node 24
 ```
 
-Then open:
+When modifying production, regenerate and commit the root HTML, worker and revisioned assets from the production build. Keep previous supported release assets until the deployment is verified. Never use production browser storage for synthetic test data.
 
-```text
-http://localhost:8080/finance-tracker/
-```
+## Release and quality assurance
 
-This keeps the local URL structure consistent with the GitHub Pages deployment path.
+The production site is served from `main`. The separate `release/phase-0` branch is the Cloudflare Beta. The production candidate workflow tests a disposable localhost project-path build and the previous production release before publication; it does not deploy. The acceptance record lists the verified checks, including the three browser engines, actual production-path upgrade/recovery rehearsal and remaining device-specific limitations.
 
-## GitHub Pages deployment
-
-Repository:
-
-```text
-https://github.com/Robel43/finance-tracker.git
-```
-
-The production site is deployed from the `main` branch using GitHub Pages:
-
-```text
-https://robel43.github.io/finance-tracker/
-```
-
-The manifest, PWA scope, start URL, and icon paths are configured for the `/finance-tracker/` project path.
-
-After a new deployment, an installed PWA may need to be refreshed or completely closed and reopened once so the updated service worker takes control.
-
-Normal application updates do **not** delete existing IndexedDB finance data.
-
-## Backup and restore
-
-Your financial data is stored locally on the device, not in the GitHub repository.
-
-Use:
-
-**Settings → Export JSON backup**
-
-regularly and keep the exported file somewhere safe.
-
-Restoring a JSON backup replaces the current local dataset after showing a preview.
-
-CSV export is also available for transaction analysis outside BirrTrack.
-
-## Privacy
-
-BirrTrack currently uses:
-
-- No analytics
-- No login
-- No cloud database
-- No advertising
-- No external fonts
-- No third-party scripts
-- No remote financial-data API
-
-Financial records remain in the device's browser storage unless the user explicitly exports a backup.
-
-## Technology
-
-BirrTrack intentionally keeps the stack small:
-
-- HTML
-- CSS
-- Vanilla JavaScript
-- IndexedDB
-- Service Worker
-- Web App Manifest
-- GitHub Pages
-
-No framework or runtime dependency is required.
+For future rollback, retain the last known good schema-v3-compatible release commit (2.0.0 or later), and build a new physically revisioned deployment from it so the worker detects the update. Roll forward to that compatible code if necessary. Do not force the v1.1.0 app onto upgraded data. See [release acceptance](RELEASE_ACCEPTANCE.md).
