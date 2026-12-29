@@ -6,7 +6,7 @@
 }
 html body .modal.flow-sheet{
   --flow-accent:var(--good);
-  width:min(560px,100%);max-height:92dvh;padding:0;
+  width:min(560px,100%);max-height:min(92dvh,850px);padding:0;
   display:flex;flex-direction:column;gap:0;overflow:hidden;
   background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:26px;
   font-family:inherit
@@ -22,9 +22,9 @@ html body .modal.flow-expense{--flow-accent:var(--bad)}
 }
 .flow-heading-icon .ui-icon{width:24px;height:24px}
 .flow-sheet-heading{flex:1;min-width:0;display:grid;gap:3px}
-.flow-sheet-heading h2{margin:0;font-size:19px;line-height:1.25;font-weight:750;letter-spacing:-.4px}
+.flow-sheet-heading h2{margin:0;font-size:19px;line-height:1.25;font-weight:750;overflow-wrap:anywhere;letter-spacing:-.4px}
 .flow-sheet-heading small{color:var(--muted);font-size:12px;line-height:1.4}
-.flow-sheet-header :is(.flow-sheet-close,.flow-sheet-back){flex:none;width:42px;height:42px;padding:0;border-radius:50%}
+.flow-sheet-header :is(.flow-sheet-close,.flow-sheet-back){display:grid;place-items:center;flex:none;width:42px;height:42px;padding:0;border:0;border-radius:13px;background:var(--soft);color:var(--muted)}
 .flow-sheet-header :is(.flow-sheet-close,.flow-sheet-back) .ui-icon{width:22px;height:22px}
 .flow-sheet-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;display:flex;flex-direction:column;gap:13px;padding:17px}
 .flow-sheet-body>*{flex:none;min-width:0}
@@ -43,12 +43,12 @@ html body .modal.flow-expense{--flow-accent:var(--bad)}
 .flow-section-title h3{font-size:16px;font-weight:750;letter-spacing:-.25px;margin:0}
 .flow-section-title small{font-size:11px;color:var(--muted)}
 .flow-category-list,.flow-entry-list{display:grid;gap:0;border:1px solid var(--line);border-radius:17px;background:var(--card);overflow:hidden}
-.flow-category-row{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,auto);gap:9px;align-items:center;padding:13px 11px}
+.flow-category-row{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,auto);gap:10px;align-items:center;padding:13px 11px}
 .flow-category-row+.flow-category-row,.flow-entry-row+.flow-entry-row{border-top:1px solid var(--line)}
 .flow-category-row .category-tile{width:38px;height:38px;font-size:20px;border-radius:12px;background:color-mix(in srgb,var(--flow-accent) 13%,var(--card))}
 .flow-category-main,.flow-entry-copy{display:grid;gap:4px;min-width:0}
-.flow-category-main>strong,.flow-entry-copy>strong{font-size:13px;font-weight:750;line-height:1.35;overflow-wrap:anywhere}
-.flow-category-main small,.flow-entry-copy small{font-size:11px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+.flow-category-main>strong,.flow-entry-copy>strong{font-size:14px;font-weight:750;line-height:1.35;overflow-wrap:anywhere}
+.flow-category-main small,.flow-entry-copy small{font-size:12px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
 .flow-category-meter{height:5px;background:var(--soft);border-radius:20px;margin-top:3px;overflow:hidden}
 .flow-category-meter>i{display:block;height:100%;border-radius:20px;background:var(--flow-accent)}
 .flow-row-money{min-width:0;max-width:155px;text-align:right;overflow-wrap:anywhere;color:var(--flow-accent);font-size:14px;font-variant-numeric:tabular-nums;line-height:1.3;font-weight:750}
@@ -67,7 +67,7 @@ html body .modal.flow-expense{--flow-accent:var(--bad)}
 .flow-entry-splits>div{display:flex;justify-content:space-between;gap:7px;align-items:baseline;overflow-wrap:anywhere}
 .flow-entry-splits strong{flex:none;color:var(--flow-accent)}
 .flow-sheet-footer{padding:12px 17px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--card);flex:none}
-.flow-open-entries{display:flex;gap:8px;width:100%;min-height:46px;border-radius:14px;font-size:13px;font-weight:750}
+.flow-open-entries{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;border-radius:14px;font-size:13px;font-weight:750}
 .flow-open-entries .ui-icon:last-child{margin-left:auto;width:17px;height:17px}
 .flow-open-entries .ui-icon:first-child{margin-right:auto;width:19px;height:19px}
 @media(max-width:420px){
@@ -86,11 +86,77 @@ html body .modal.flow-expense{--flow-accent:var(--bad)}
   .flow-category-row .category-tile,.flow-entry-main .entry-tile{width:32px;height:32px;font-size:17px}
   .flow-row-money{max-width:95px;font-size:12px}
 }
-/* Decorative outgoing card: below the expanding selected card, never interactive. */
+/* Fixed-size outgoing face glides over the incoming card, never interactive. */
 .wallet-stack>.wallet-motion-ghost{
-  position:absolute;z-index:1;pointer-events:none;user-select:none;
+  position:absolute;z-index:3;pointer-events:none;user-select:none;
   margin:0;min-height:0;max-height:none;aspect-ratio:auto;
   transform-origin:top left
 }
-.wallet-stack .art-wallet:not(.wallet-motion-ghost):active{filter:brightness(1.055)}
+.wallet-stack .art-wallet:not(.wallet-motion-ghost):active{filter:brightness(1.025)}
 @media(prefers-reduced-motion:reduce){.wallet-stack .art-wallet{transition:none!important}}
+
+/* Cross-page consistency: use the same content measure, control spacing,
+   and tokenized surfaces as Home, Accounts and More; no palette overrides. */
+main:is([data-current-page="compare"],[data-current-page="analytics"],[data-current-page="spending"]){
+  width:min(620px,100%);padding:8px 14px 24px;overflow-x:hidden
+}
+main:is([data-current-page="analytics"],[data-current-page="spending"]) .insight-page-head,
+main[data-current-page="compare"] .compare-page-head{margin:2px 0 14px}
+main:is([data-current-page="analytics"],[data-current-page="spending"],[data-current-page="compare"]) .page-head h1{
+  font-size:27px;font-weight:750;letter-spacing:-.8px;line-height:1.2
+}
+main:is([data-current-page="analytics"],[data-current-page="spending"]) .home-month-switcher{margin-bottom:15px;max-width:100%;min-width:0}
+main:is([data-current-page="analytics"],[data-current-page="spending"]) .card{min-width:0;margin-bottom:12px}
+main:is([data-current-page="analytics"],[data-current-page="spending"]) .card h2{margin:0 0 12px;font-size:17px;font-weight:750;letter-spacing:-.3px}
+main:is([data-current-page="analytics"],[data-current-page="spending"]) .card .statline{align-items:baseline;gap:9px;padding:7px 0}
+main:is([data-current-page="analytics"],[data-current-page="spending"]) .statline>span{min-width:0;flex:1;overflow-wrap:anywhere;font-size:13px;color:var(--muted)}
+main:is([data-current-page="analytics"],[data-current-page="spending"]) .statline>strong{min-width:0;max-width:50%;text-align:right;font-size:13px;overflow-wrap:anywhere}
+main[data-current-page="spending"] .menu-row>span{min-width:0;flex:1;overflow-wrap:anywhere}
+main[data-current-page="spending"] .menu-row>strong{max-width:45%;text-align:right;overflow-wrap:anywhere}
+main[data-current-page="spending"] [data-spend-history]{width:100%;min-height:44px;margin-top:10px;border-radius:13px}
+main[data-current-page="spending"] .ring-center{padding:25px;gap:4px;text-align:center}
+main[data-current-page="spending"] .ring-center strong{font-size:clamp(17px,5vw,24px);max-width:100%;overflow-wrap:anywhere}
+main[data-current-page="spending"] .ring-center small{max-width:95%;overflow-wrap:anywhere}
+main[data-current-page="analytics"] .trend-v2{overscroll-behavior-x:contain;scrollbar-width:thin}
+main[data-current-page="analytics"] .trend-v2 button{border-radius:10px;min-width:48px;flex-basis:48px}
+main[data-current-page="analytics"] .trend-v2 button[aria-pressed=true]{background:color-mix(in srgb,var(--brand) 9%,var(--card))}
+main[data-current-page="analytics"] .trend-v2 button[aria-pressed=true] small{color:var(--brand);font-weight:700}
+main[data-current-page="analytics"] .trend-v2 button:focus-visible{outline-offset:-2px}
+main[data-current-page="analytics"] .trend-summary p.muted{font-size:11px}
+main[data-current-page="compare"] .compare-ytd>*{min-width:0}
+main[data-current-page="compare"] .compare-ytd .kpi-value{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+main[data-current-page="compare"] .chart-summary-grid>*{min-width:0}
+main[data-current-page="compare"] .chart-summary-grid strong{overflow-wrap:anywhere}
+main[data-current-page="compare"] .compare-chart-title{flex-wrap:wrap}
+main[data-current-page="compare"] .compare-metric-tabs{max-width:100%}
+
+/* Harden all shared sheets against long imported names and narrow displays. */
+html body .modal.detail-view-modal{width:min(560px,100%);border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.detail-view-modal .section-title{position:sticky;top:-17px;z-index:2;padding:7px 0;background:var(--card)}
+.detail-view-modal .section-title h2{min-width:0;overflow-wrap:anywhere}
+.detail-view-modal .section-title .icon-btn{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:13px;padding:0}
+.sheet-form-footer .btn{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.flow-entry-splits>div>span{min-width:0;overflow-wrap:anywhere}
+.flow-entry-splits strong{max-width:48%;overflow-wrap:anywhere;text-align:right}
+html body .flow-sheet .flow-open-entries{display:flex;width:100%;min-width:0}
+.flow-sheet .flow-row-money .amount-number{max-width:100%;overflow-wrap:anywhere}
+html.private-amounts .flow-sheet :is(.flow-total-amount,.flow-row-money){color:var(--muted)}
+/* Match the gentle content transition across reporting pages. */
+html.month-transition::view-transition-old(*){animation-duration:820ms}
+html.month-transition::view-transition-new(*){animation-duration:820ms}
+@media(max-width:380px){
+  main:is([data-current-page="compare"],[data-current-page="analytics"],[data-current-page="spending"]){padding-inline:11px}
+  .flow-category-row,.flow-entry-main{grid-template-columns:auto minmax(0,1fr) minmax(0,40%)}
+  .flow-category-main>strong,.flow-entry-copy>strong{font-size:13px}
+  .flow-row-money{max-width:100%}
+  .flow-category-main small,.flow-entry-copy small{font-size:11px}
+}
+@media(max-width:350px){
+  .flow-sheet-header{gap:6px}
+  .flow-heading-icon:not(.flow-empty .flow-heading-icon){width:33px;height:33px}
+  .flow-sheet-header :is(.flow-sheet-close,.flow-sheet-back){width:38px;height:38px}
+  .flow-category-row,.flow-entry-main{gap:6px}
+}
+@media(prefers-reduced-motion:reduce){
+  .wallet-stack .art-wallet,.flow-sheet,.modal-wrap .modal{animation:none!important;transition:none!important}
+}

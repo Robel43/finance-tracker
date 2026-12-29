@@ -1,12 +1,26 @@
-const CACHE = 'birrtrack-2.0.0-preview.5-ui.10';
+const CACHE = 'birrtrack-2.0.0-preview.5-ui.11';
 const ASSETS = [
-  './', './index.html', './styles.css?v=preview.5-ui.10', './interaction-ui.css?v=preview.5-ui.10', './PlusJakartaSans.ttf', './OFL.txt', './app.js?v=preview.5-ui.10', './lib.js', './manifest.webmanifest',
+  './', './index.html', './styles.css?v=preview.5-ui.11', './interaction-ui.css?v=preview.5-ui.11', './PlusJakartaSans.ttf', './OFL.txt', './app.js?v=preview.5-ui.11', './lib.js', './manifest.webmanifest',
   './icons/birrtrack-192-v2.png', './icons/birrtrack-512-v2.png'
 ];
 
 // 'reload' skips the HTTP cache, so a new version never installs stale files.
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))));
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    const responses = await Promise.all(ASSETS.map(async u => {
+      const request = new Request(u, { cache: 'reload' });
+      const response = await fetch(request);
+      if (!response.ok) throw new Error('Missing app asset: ' + u);
+      const mime = response.headers.get('content-type') || '';
+      // Pages' SPA fallback can return HTML for a missing CSS or module URL.
+      // Do not activate an incomplete or mixed-version offline application.
+      if (/\.css(?:\?|$)/.test(u) && !/^text\/css\b/i.test(mime)) throw new Error('Invalid stylesheet: ' + u);
+      if (/\.js(?:\?|$)/.test(u) && !/(?:java|ecma)script/i.test(mime)) throw new Error('Invalid script: ' + u);
+      return [request, response];
+    }));
+    await Promise.all(responses.map(([request, response]) => cache.put(request, response)));
+  })());
 });
 
 // The new version waits until the user taps "Update now" or fully closes the app.

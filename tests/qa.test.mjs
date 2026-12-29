@@ -7,8 +7,10 @@ test('BT-01 current reserve guidance',()=>{
  assert.match(text,/ordinary ledger changes cannot worsen a reserved-fund shortfall/)
 })
 test('BT-02 Home KPI icons',()=>{
- const text=fs.readFileSync('app.js','utf8').split('function dashboard(){')[1].split('class="home-actions"')[0]
- for(const name of ['rise','fall','netFlow']) assert.ok(text.includes("uiIcon('"+name+"')"))
+ const text=fs.readFileSync('app.js','utf8').split('function dashboard(){')[1].split('class="home-section"')[0]
+ assert.match(text,/uiIcon\(privateAmounts\?'netFlow':t\.net<0\?'fall':'rise'\)/)
+ assert.match(text,/\['income','Income','down',t\.income\]/)
+ assert.match(text,/\['expense','Expenses','up',t\.expense\]/)
  assert.doesNotMatch(text,/📈|📉|⚖/)
 })
 import {assertUnchanged,csvCell} from '../lib.js'
@@ -29,3 +31,4 @@ test('BT-04 names for month and filter controls',()=>{
  const text=fs.readFileSync('app.js','utf8')
  for(const label of ['Previous month','Next month','Transaction type','Account','Category','Month B','Budget for '])assert.ok(text.includes('aria-label="'+label))
 })
+
