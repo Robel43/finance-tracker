@@ -1,7 +1,7 @@
 import {assertUnchanged, csvCell} from './lib.js';
 import { assertReservedFunds, STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents, findDuplicate, budgetSummary, allocations, validateSplit, categoryPath, categoryMatches, categoryRollup, groupConversion, validateGoal, goalProgress, SAVINGS_CATEGORY, savingsEntries, savingsAccountDelta, fundedSavings, reservedSavings, recurringDate, recurringId, validateRecurring, nextRecurring, mergeBackupData } from './lib.js';
 const APP_VERSION = '2.0.0-preview.5';
-const UI_REVISION = 'UI.11';
+const UI_REVISION = 'UI.12';
 const IS_BETA = document.documentElement.dataset.channel === 'beta';
 const MONTHS = ['መስከረም','ጥቅምት','ኅዳር','ታኅሣሥ','ጥር','የካቲት','መጋቢት','ሚያዝያ','ግንቦት','ሰኔ','ሐምሌ','ነሐሴ','ጳጉሜ'];
 const MONTHS_EN = ['Meskerem','Tikimt','Hidar','Tahsas','Tir','Yekatit','Megabit','Miazia','Ginbot','Sene','Hamle','Nehase','Pagumen'];
@@ -312,12 +312,13 @@ function walletReserved(a){
   return value>0?`<span class="wallet-reserved">${uiIcon('lock')} <span>Reserved ${money(value)}</span></span>`:'';
 }
 function walletCard(a,mode,index=0){
-  const {tone,icon}=walletIdentity(a), compact=mode==='peek', home=mode==='home', selected=mode==='front';
+  const {tone,icon}=walletIdentity(a), home=mode==='home', selected=mode==='front';
   return `<button type="button" class="art-wallet art-${tone} wallet-${mode}" ${home?'data-home-wallet':'data-wallet-select'}="${esc(a.id)}" ${home?'':`data-wallet-id="${esc(a.id)}" aria-pressed="${selected}" style="--stack-inset:${Math.min(index,3)*5}px"`} aria-label="${esc(a.name)}: ${money(accountBalance(a.id))}${home?' · View account':''}">
     <span class="wallet-art" aria-hidden="true"><i></i><i></i><i></i></span>
     <span class="art-wallet-head">${uiIcon(icon)}<span>${esc(a.name)}</span></span>
     <span class="art-wallet-value">${financialAmount(accountBalance(a.id))}</span>
-    ${compact?'':walletReserved(a)}
+    ${walletReserved(a)}
+    ${home?'':`<span class="wallet-compact" aria-hidden="true"><span class="art-wallet-head">${uiIcon(icon)}<span>${esc(a.name)}</span></span><span class="art-wallet-value">${financialAmount(accountBalance(a.id))}</span></span>`}
   </button>`;
 }
 function homeMonthSwitcher(){
@@ -532,7 +533,7 @@ function accounts(){
   return layout(`<div class="page-head accounts-page-head"><h1>Accounts</h1></div>
     <section class="wallet-total"><div>Total account balance</div><strong>${financialAmount(totalAccountBalance())}</strong></section>
     ${selected?`<div class="wallet-stack" aria-label="Select an account">
-      ${back.length?`<div class="wallet-back-stack ${back.length>4?'wallet-scroll-stack':''}" ${back.length>4?'tabindex="0" aria-label="Scroll for more accounts"':''}>${back.map((a,i)=>walletCard(a,'peek',back.length-1-i)).join('')}</div>`:''}
+      ${back.length?`<div class="wallet-back-stack ${back.length>4?'wallet-scroll-stack':''}" ${back.length>4?'tabindex="0" aria-label="Scroll for more accounts"':''}><div class="wallet-back-faces">${back.map((a,i)=>walletCard(a,'peek',back.length-1-i)).join('')}</div></div>`:''}
       ${walletCard(selected,'front')}
     </div>`:''}
     <div class="wallet-actions"><button class="btn" data-action="addAccount">${uiIcon('plus')} Add account</button><button class="btn secondary" data-action="addTransfer" ${all.length<2?'disabled':''}>${uiIcon('transfer')} Transfer</button></div>
@@ -920,71 +921,106 @@ function animateRing(previous,oldValue){
   }
   tick(start);
 }
-// Wallet motion: a slow layered exchange. A full-size outgoing card glides
-// away over the full-size incoming card; the peeks rearrange by translation
-// only. No scaling, clipped expansion, spring, or moving individual text.
-const WALLET_DURATION=1250;
-const WALLET_EASE='cubic-bezier(.42,0,.42,1)';
-function walletVisible(el,rect,main){
-  const viewport=main.getBoundingClientRect(),rail=el.closest('.wallet-scroll-stack');
-  const clip=rail?.getBoundingClientRect()||viewport;
-  return rect.width>0&&rect.height>0&&rect.bottom>Math.max(viewport.top,clip.top)&&rect.top<Math.min(viewport.bottom,clip.bottom);
+// Approved Option B — Draw & Tuck. Every face is a full, rigid card.
+// At rest the back cards overlap; during selection the same faces travel
+// from their old slots to their new slots along a shallow curved path.
+const WALLET_DURATION=1350;
+const walletMotions=new WeakMap();
+function walletSmooth(t){return t*t*(3-2*t);}
+function walletPose(from,to,t,isIncoming,isOutgoing){
+  const e=walletSmooth(t),arc=Math.sin(Math.PI*e);
+  const mix=(a,b)=>a+(b-a)*e;
+  const x=mix(from.x,to.x)+(isIncoming?12:isOutgoing?-6:0)*arc;
+  const y=mix(from.y,to.y);
+  return {x,y,rotation:mix(from.rotation,to.rotation)+(isIncoming?1.8:isOutgoing?-1:0)*arc,
+    open:mix(from.open,to.open),z:mix(from.z,to.z)+(isIncoming?.65*arc:0)};
 }
 function walletSnapshot(main){
-  const cards=new Map();
-  for(const el of main.querySelectorAll('[data-wallet-id]')){
-    const rect=el.getBoundingClientRect();
-    if(!walletVisible(el,rect,main))continue;
-    const front=el.classList.contains('wallet-front');
-    cards.set(el.dataset.walletId,{rect,front,ghost:front?el.cloneNode(true):null,opacity:Number(getComputedStyle(el).opacity)||1});
-  }
-  // Rapid taps retarget from the currently dominant face instead of queuing
-  // an animation or jumping back to the fully settled previous selection.
-  const overlay=main.querySelector('.wallet-motion-ghost');
-  if(overlay&&Number(getComputedStyle(overlay).opacity)>.5){
-    const front=[...cards.values()].find(c=>c.front);
-    if(front){front.ghost=overlay.cloneNode(true);front.rect=overlay.getBoundingClientRect();}
+  const stack=main.querySelector('.wallet-stack'),cards=new Map();
+  if(!stack)return cards;
+  const moving=walletMotions.get(stack),base=stack.getBoundingClientRect(),viewport=main.getBoundingClientRect();
+  const els=[...stack.querySelectorAll('[data-wallet-id]')];
+  const step=Number.parseFloat(getComputedStyle(stack).getPropertyValue('--wallet-step'))||53;
+  for(const el of els){
+    const front=el.classList.contains('wallet-front'),r=el.getBoundingClientRect();
+    const pose=moving?.poses.get(el.dataset.walletId);
+    const rail=el.closest('.wallet-scroll-stack'),clip=rail?.getBoundingClientRect()||base;
+    const x=pose?pose.x:r.left-base.left,y=pose?pose.y:r.top-base.top;
+    const top=base.top+y,visible=pose?true:top+(front?r.height:step)>Math.max(viewport.top,clip.top)&&top<Math.min(viewport.bottom,clip.bottom);
+    cards.set(el.dataset.walletId,{el,front,visible,x,y,rotation:pose?.rotation||0,open:pose?.open??(front?1:0),z:pose?.z??y/step,width:pose?.width??r.width,height:pose?.height??r.height});
   }
   return cards;
 }
-function walletTransform(from,to){
-  return `translate3d(${from.left-to.left}px,${from.top-to.top}px,0)`;
-}
 function animateWalletSelection(main,previous){
   const stack=main.querySelector('.wallet-stack');
-  if(!stack||!previous.size)return;
-  const opts={duration:WALLET_DURATION,easing:WALLET_EASE};
-  const stackRect=stack.getBoundingClientRect();
-  const targets=[...stack.querySelectorAll('[data-wallet-id]')].map(el=>({el,to:el.getBoundingClientRect()}));
-  const oldFront=[...previous.values()].find(c=>c.front);
-  const newFront=targets.find(({el})=>el.classList.contains('wallet-front'));
-  const selectedPeek=newFront?previous.get(newFront.el.dataset.walletId):null;
-  for(const {el,to} of targets){
-    const from=previous.get(el.dataset.walletId);
-    if(!walletVisible(el,to,main)||!el.animate)continue;
-    if(el.classList.contains('wallet-front')&&!from?.front){
-      // Slide the new face into position with original artwork and type.
-      el.animate([{transform:'translate3d(0,18px,0)'},{transform:'translate3d(0,0,0)'}],opts);
-      if(oldFront?.ghost){
-        const ghost=oldFront.ghost,rect=oldFront.rect;
-        ghost.classList.add('wallet-motion-ghost');
-        for(const k of ['data-wallet-id','data-wallet-select','aria-pressed','aria-label'])ghost.removeAttribute(k);
-        ghost.setAttribute('aria-hidden','true');ghost.tabIndex=-1;ghost.inert=true;
-        Object.assign(ghost.style,{left:`${rect.left-stackRect.left}px`,top:`${rect.top-stackRect.top}px`,width:`${rect.width}px`,height:`${rect.height}px`,transform:'none',opacity:'1'});
-        stack.append(ghost);
-        const a=ghost.animate([{transform:'translate3d(0,0,0)',opacity:1},{transform:'translate3d(0,-15px,0)',opacity:0}],{...opts,fill:'forwards'});
-        a.finished.then(()=>ghost.remove(),()=>ghost.remove());
-      }
-    }else if(from?.front&&!el.classList.contains('wallet-front')){
-      // Re-enter as a compact card in the slot just vacated by the new face.
-      const start=selectedPeek&&!selectedPeek.front?walletTransform(selectedPeek.rect,to):'translate3d(0,10px,0)';
-      el.animate([{transform:start,opacity:.55},{transform:'translate3d(0,0,0)',opacity:1}],opts);
-    }else if(from&&(Math.abs(from.rect.left-to.left)>1||Math.abs(from.rect.top-to.top)>1)){
-      el.animate([{transform:walletTransform(from.rect,to)},{transform:'translate3d(0,0,0)'}],opts);
-    }
+  if(!stack||!previous.size||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const targets=walletSnapshot(main);
+  const incoming=[...targets.entries()].find(([,v])=>v.front)?.[0];
+  const outgoing=[...previous.entries()].find(([,v])=>v.front)?.[0];
+  if(!incoming||incoming===outgoing)return;
+  const layer=document.createElement('div');
+  layer.className='wallet-motion-layer';
+  const moving={poses:new Map(),frame:0,items:[],finish:null};
+  walletMotions.set(stack,moving);
+  for(const [id,to] of targets){
+    const from=previous.get(id);
+    if(!from||(!from.visible&&!to.visible))continue;
+    const el=to.el,slot=document.createElement('div');
+    slot.className='wallet-motion-slot'+(to.front?' wallet-motion-front-slot':'');
+    slot.style.height=to.height+'px';
+    const compact=el.querySelector('.wallet-compact');
+    const face=[...el.children].filter(c=>c.classList.contains('art-wallet-head')||c.classList.contains('art-wallet-value')||c.classList.contains('wallet-reserved'));
+    el.replaceWith(slot);
+    layer.append(el);
+    el.classList.add('wallet-motion-card');
+    el.style.width=to.width+'px';el.style.height=to.height+'px';
+    const item={id,el,slot,compact,face,from,to};
+    moving.items.push(item);
   }
-  // Activity changes without another quick slide or a delayed pop-in.
-  main.querySelector('.wallet-activity:not(.wallet-all-activity)')?.animate([{opacity:.35},{opacity:1}],{duration:1000,easing:WALLET_EASE});
+  if(!moving.items.length){walletMotions.delete(stack);return;}
+  stack.append(layer);
+  const rail=stack.querySelector('.wallet-scroll-stack');
+  let begin=null,done=false;
+  function finish(){
+    if(done)return;done=true;cancelAnimationFrame(moving.frame);
+    const focus=moving.items.find(item=>item.el===document.activeElement)?.el;
+    for(const {el,slot,compact,face} of moving.items){
+      el.classList.remove('wallet-motion-card');
+      for(const k of ['width','height','transform','zIndex'])el.style[k]='';
+      if(compact)compact.style.opacity='';
+      for(const part of face)part.style.opacity='';
+      slot.replaceWith(el);
+    }
+    layer.remove();walletMotions.delete(stack);
+    rail?.removeEventListener('scroll',finish);
+    window.removeEventListener('resize',finish);
+    if(focus&&stack.isConnected)focus.focus({preventScroll:true});
+  }
+  moving.finish=finish;
+  function paint(t){
+    for(const item of moving.items){
+      const {id,el,compact,face,from,to}=item;
+      const pose=walletPose(from,to,t,id===incoming,id===outgoing);
+      pose.width=to.width;pose.height=to.height;
+      moving.poses.set(id,pose);
+      el.style.transform=`translate3d(${pose.x.toFixed(3)}px,${pose.y.toFixed(3)}px,0) rotate(${pose.rotation.toFixed(3)}deg)`;
+      if(compact)compact.style.opacity=1-pose.open;
+      for(const part of face)part.style.opacity=pose.open;
+    }
+    [...moving.items].sort((a,b)=>moving.poses.get(a.id).z-moving.poses.get(b.id).z)
+      .forEach((item,i)=>item.el.style.zIndex=String(i+1));
+  }
+  paint(0);
+  function tick(now){
+    if(!stack.isConnected){finish();return;}
+    if(begin===null)begin=now;
+    const t=Math.min(1,(now-begin)/WALLET_DURATION);
+    paint(t);
+    if(t<1)moving.frame=requestAnimationFrame(tick);else finish();
+  }
+  rail?.addEventListener('scroll',finish,{once:true,passive:true});
+  window.addEventListener('resize',finish,{once:true});
+  moving.frame=requestAnimationFrame(tick);
 }
 
 let renderId=0,returnFocus=null,monthTransition=null;
@@ -1005,7 +1041,9 @@ async function render({monthChange=false,walletChange=false}={}){
     const active=document.activeElement;
     returnFocus=active?.matches('button')?{text:active.textContent,action:active.dataset.action,attrs:JSON.stringify(active.dataset)}:null;
   }
-  await load();
+  // Selecting a wallet changes only the view; do not delay the first frame
+  // with an unrelated IndexedDB read.
+  if(!walletChange)await load();
   if(id!==renderId)return;
   const samePage=document.querySelector('main')?.dataset.currentPage===state.page;
   const crossfade=monthChange&&samePage&&!state.modal&&state.page!=='spending'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;

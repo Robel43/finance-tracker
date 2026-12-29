@@ -1,6 +1,6 @@
-const CACHE = 'birrtrack-2.0.0-preview.5-ui.11';
+const CACHE = 'birrtrack-2.0.0-preview.5-ui.12';
 const ASSETS = [
-  './', './index.html', './styles.css?v=preview.5-ui.11', './interaction-ui.css?v=preview.5-ui.11', './PlusJakartaSans.ttf', './OFL.txt', './app.js?v=preview.5-ui.11', './lib.js', './manifest.webmanifest',
+  './', './index.html', './styles.css?v=preview.5-ui.12', './interaction-ui.css?v=preview.5-ui.12', './PlusJakartaSans.ttf', './OFL.txt', './app.js?v=preview.5-ui.12', './lib.js', './manifest.webmanifest',
   './icons/birrtrack-192-v2.png', './icons/birrtrack-512-v2.png'
 ];
 

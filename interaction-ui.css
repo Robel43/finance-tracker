@@ -86,13 +86,68 @@ html body .modal.flow-expense{--flow-accent:var(--bad)}
   .flow-category-row .category-tile,.flow-entry-main .entry-tile{width:32px;height:32px;font-size:17px}
   .flow-row-money{max-width:95px;font-size:12px}
 }
-/* Fixed-size outgoing face glides over the incoming card, never interactive. */
-.wallet-stack>.wallet-motion-ghost{
-  position:absolute;z-index:3;pointer-events:none;user-select:none;
-  margin:0;min-height:0;max-height:none;aspect-ratio:auto;
-  transform-origin:top left
+/* Draw & Tuck: full-size faces overlap just as in a physical deck.
+   Keep the approved card artwork, colours, spacing and typography. */
+.wallet-stack{--wallet-step:53px}
+.wallet-stack .wallet-back-stack{display:block;padding:0;min-width:0}
+.wallet-stack .wallet-back-faces{display:grid;grid-auto-rows:var(--wallet-step);overflow:hidden;min-width:0}
+.wallet-stack .wallet-scroll-stack{max-height:234px;padding:0;scroll-padding:0;scrollbar-width:none}
+.wallet-scroll-stack::-webkit-scrollbar{display:none}
+.wallet-stack [data-wallet-id]{
+  display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;
+  width:100%;min-height:162px;aspect-ratio:2.12;align-self:start;
+  margin:0;border-radius:25px;padding:16px 17px;gap:8px;
+  box-shadow:0 7px 20px #30206040,0 0 0 1px #ffffff20 inset;transform-origin:center;
 }
-.wallet-stack .art-wallet:not(.wallet-motion-ghost):active{filter:brightness(1.025)}
+.wallet-stack .wallet-front{z-index:2}
+.wallet-stack .wallet-peek{z-index:auto}
+.wallet-stack [data-wallet-id]>.art-wallet-head{font-size:20px;gap:10px}
+.wallet-stack [data-wallet-id]>.art-wallet-head .ui-icon{width:28px;height:28px}
+.wallet-stack [data-wallet-id]>.art-wallet-value{
+  align-self:flex-end;text-align:right;font-size:clamp(25px,7vw,36px);max-width:100%;margin-top:auto
+}
+.wallet-stack [data-wallet-id]>.wallet-reserved{font-size:12px;padding:6px 10px}
+.wallet-stack [data-wallet-id] .wallet-art i:first-child{
+  left:-23%;bottom:-42%;height:88%;transform:rotate(17deg);opacity:1;
+  background:repeating-linear-gradient(8deg,transparent 0 7px,#ffffff39 7px 8px),var(--wave-a)
+}
+.wallet-stack [data-wallet-id] .wallet-art i:nth-child(2){right:-21%;bottom:-21%;height:79%;transform:rotate(-21deg)}
+.wallet-stack [data-wallet-id] .wallet-art i:nth-child(3){
+  left:16%;bottom:-60%;height:95%;transform:rotate(-15deg);
+  background:repeating-linear-gradient(-9deg,transparent 0 8px,#ffffff28 8px 9px),var(--wave-b)
+}
+/* The CBE face keeps its approved violet identity during the entire exchange. */
+.wallet-stack .art-cbe{--wallet-a:#514abc;--wallet-b:#a08be9;--wallet-ink:#fff;--wave-a:#c3a7ff9c;--wave-b:#e6d9ffad;--wave-c:#6657d6b0;--wallet-edge:#d9cdffba}
+.wallet-stack .wallet-compact{
+  position:absolute;inset:11px 14px auto;display:flex;align-items:center;justify-content:space-between;
+  gap:8px;pointer-events:none;opacity:0
+}
+.wallet-stack .wallet-compact .art-wallet-head{font-size:15px;min-width:0;gap:8px}
+.wallet-stack .wallet-compact .art-wallet-head .ui-icon{width:22px;height:22px}
+.wallet-stack .wallet-compact .art-wallet-value{font-size:17px;text-align:right;max-width:56%;flex:none;white-space:normal}
+.wallet-stack .wallet-peek .wallet-compact{opacity:1}
+.wallet-stack .wallet-peek>:is(.art-wallet-head,.art-wallet-value,.wallet-reserved){opacity:0}
+.wallet-motion-layer{
+  position:absolute;inset:0;z-index:5;pointer-events:none;
+  clip-path:inset(0 -24px -14px);
+}
+.wallet-stack .wallet-motion-card{
+  position:absolute;top:0;left:0;pointer-events:auto;will-change:transform;
+  margin:0;max-height:none;transition:none;
+}
+.wallet-motion-slot{min-width:0;pointer-events:none}
+.wallet-motion-front-slot{width:100%}
+.wallet-stack .art-wallet:active{filter:brightness(1.025)}
+@media(min-width:500px){
+  .wallet-stack{--wallet-step:60px}
+  .wallet-stack [data-wallet-id]{max-height:220px}
+  .wallet-stack .wallet-motion-card{max-height:none}
+}
+@media(max-width:360px){
+  .wallet-stack [data-wallet-id]{padding:14px}
+  .wallet-stack .wallet-compact{inset:11px 11px auto}
+  .wallet-stack .wallet-compact .art-wallet-value{font-size:16px}
+}
 @media(prefers-reduced-motion:reduce){.wallet-stack .art-wallet{transition:none!important}}
 
 /* Cross-page consistency: use the same content measure, control spacing,
