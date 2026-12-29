@@ -700,6 +700,52 @@ function dateFields(prefix,d=currentEthiopianDate(),caption='Date (E.C.)'){
 function detailViewModal(title,body){
   return `<div class="modal-wrap"><div class="modal detail-view-modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="section-title"><h2>${esc(title)}</h2><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">${uiIcon('close')}</button></div><div class="detail-view-body">${body||'<div class="management-empty">No records yet.</div>'}</div></div></div>`;
 }
+// Both Home breakdowns use one sheet layout and the exact existing monthly ledger totals.
+function flowBreakdownSheet(type,individual=false){
+  const title=type==='income'?'Income':'Expense',totals=monthTotals(state.reportYear,state.reportMonth);
+  const total=type==='income'?totals.income:totals.expense;
+  const tx=totals.tx.filter(t=>t.type===type).sort(newestFirst);
+  const grouped=new Map();
+  for(const item of tx){
+    const seen=new Set();
+    for(const s of allocations(item)){
+      const g=grouped.get(s.categoryId)||{total:0,count:0};
+      g.total+=Number(s.amount);
+      if(!seen.has(s.categoryId)){g.count++;seen.add(s.categoryId);}
+      grouped.set(s.categoryId,g);
+    }
+  }
+  const categories=[...grouped].sort((a,b)=>b[1].total-a[1].total);
+  const month=MONTHS[state.reportMonth-1]+' '+state.reportYear+' E.C.'+(state.reportMonth===12?' + ጳጉሜ':'');
+  const entryCount=tx.length+' '+(tx.length===1?'entry':'entries');
+  const categoryCount=categories.length+' '+(categories.length===1?'category':'categories');
+  const empty=(icon,text)=>`<div class="flow-empty"><span class="flow-heading-icon">${uiIcon(icon)}</span><strong>${text}</strong></div>`;
+  const categoryRow=([cid,g])=>{
+    const share=total?g.total/total*100:0,bar=Math.max(0,Math.min(100,share));
+    return `<div class="flow-category-row">${categoryTile(categoryObj(cid))}<div class="flow-category-main"><strong>${esc(categoryName(cid))}</strong><small>${g.count} ${g.count===1?'entry':'entries'}${privateAmounts?'':total?' · '+share.toFixed(1)+'%':''}</small>${privateAmounts?'':`<div class="flow-category-meter" aria-hidden="true"><i style="width:${bar}%"></i></div>`}</div><strong class="flow-row-money">${financialAmount(g.total)}</strong></div>`;
+  };
+  const entryRow=item=>`<article class="flow-entry-row"><div class="flow-entry-main">${entryTile(item)}<div class="flow-entry-copy"><strong>${item.splits?.length?'Split transaction':esc(categoryName(item.categoryId))}</strong><small>${dateText(item.date)} · ${accountLabel(item.accountId)}</small>${item.note?`<small class="flow-note">${esc(item.note)}</small>`:''}</div><strong class="flow-row-money">${financialAmount(item.amount)}</strong></div>${item.splits?.length?`<div class="flow-entry-splits">${allocations(item).map(s=>`<div><span>${categoryLabel(s.categoryId)}</span><strong>${money(s.amount)}</strong></div>`).join('')}</div>`:''}</article>`;
+  const heading=individual?title+' entries':title+' breakdown';
+  return `<div class="modal-wrap flow-sheet-wrap"><section class="modal flow-sheet flow-${type}" role="dialog" aria-modal="true" aria-labelledby="flowSheetTitle">
+    <header class="flow-sheet-header">
+      ${individual?`<button class="icon-btn flow-sheet-back" data-action="backToBreakdown" aria-label="Back to breakdown">${uiIcon('back')}</button>`:`<span class="flow-heading-icon">${uiIcon(type==='income'?'down':'up')}</span>`}
+      <div class="flow-sheet-heading"><h2 id="flowSheetTitle">${heading}</h2><small>${esc(month)}</small></div>
+      <button class="icon-btn flow-sheet-close" data-action="closeModal" aria-label="Close dialog">${uiIcon('close')}</button>
+    </header>
+    <div class="flow-sheet-body">
+      <section class="flow-total-card">
+        <div class="flow-total-top"><span>Total ${title.toLowerCase()}</span>${uiIcon(type==='income'?'rise':'fall')}</div>
+        <strong class="flow-total-amount">${financialAmount(total)}</strong>
+        <div class="flow-total-meta"><span>${entryCount}</span><span>${categoryCount}</span></div>
+      </section>
+      ${individual?`<div class="flow-section-title"><h3>Entries</h3><small>${entryCount}</small></div>${tx.length?`<div class="flow-entry-list">${tx.map(entryRow).join('')}</div>`:empty('entries','No entries this month')}`:
+        `<div class="flow-section-title"><h3>By category</h3></div>
+        ${categories.length?`<div class="flow-category-list">${categories.map(categoryRow).join('')}</div>`:empty('chart','No '+title.toLowerCase()+' this month')}
+        ${tx.length?`<button class="wallet-nav-row flow-entry-link" data-action="breakdownEntries"><span class="wallet-nav-icon">${uiIcon('entries')}</span><span class="flow-entry-link-copy"><strong>Individual entries</strong><small>${entryCount}</small></span>${uiIcon('next')}</button>`:''}`}
+    </div>
+    <footer class="flow-sheet-footer"><button class="btn flow-open-entries" data-open-breakdown-entries="${type}">${uiIcon('entries')} View in Entries ${uiIcon('next')}</button></footer>
+  </section></div>`;
+}
 function modalHTML(){
   const m=state.modal; if(!m) return '';
   if(m.type==='budget')return budgetEditor();
@@ -720,56 +766,11 @@ function modalHTML(){
     const paid=state.data.transactions.filter(t=>t.id.startsWith(`tx_${r.id}_`));
     return detailViewModal(r.name+' · History',paid.map(t=>`<div class="account-record"><span class="account-record-text"><strong>${dateText(t.date)}</strong></span><strong class="account-record-amount">${money(t.amount)}</strong></div>`).join('')+r.skipped.map(n=>`<div class="account-record"><span class="account-record-text"><strong>${dateText(recurringDate(r,n))}</strong><small>Skipped</small></span><button class="account-text-button" data-rec-unskip="${esc(r.id)}" data-occurrence="${n}">Reopen</button></div>`).join(''));
   }
-  if(m.type==='breakdownEntries'){
-    const type=m.breakdownType==='income'?'income':'expense';
-    return detailViewModal(type==='income'?'Income entries':'Expense entries',monthTotals(state.reportYear,state.reportMonth).tx.filter(t=>t.type===type).sort(newestFirst).map(item=>`<div class="account-record"><span class="account-record-text"><strong>${categoryLabel(item.categoryId)}</strong><small>${dateText(item.date)} · ${accountLabel(item.accountId)}${item.note?' · '+esc(item.note):''}</small></span><strong class="account-record-amount">${money(item.amount)}</strong></div>`).join(''));
-  }
+  if(m.type==='breakdownEntries'||m.type==='breakdown')return flowBreakdownSheet(m.breakdownType==='income'?'income':'expense',m.type==='breakdownEntries');
   if(m.type==='recurring'||m.type==='recurringPay')return recurringModal(m);
   if(m.type==='goal'||m.type==='goalMove'){
     const g=goalRecords().find(x=>x.id===m.goalId);const move=g?.movements[m.moveIndex];
     return `<div class="modal-wrap"><div class="modal"><div class="section-title"><h2>${m.type==='goalMove'?'Record savings':g?'Edit goal':'New goal'}</h2><button class="icon-btn" data-action="closeModal">Close</button></div>${m.type==='goalMove'?`<form id="goalMoveForm"><div class="field"><label>Action</label><select id="goalDirection"><option value="1" ${move?.amount>0?"selected":""}>Contribution</option><option value="-1" ${move?.amount<0?"selected":""}>Withdrawal</option></select></div><div class="field"><label>Amount (ETB)</label><input id="goalAmount" value="${move?Math.abs(move.amount):''}" type="${privateAmounts?'password':'number'}" inputmode="decimal" min="0.01" step="0.01" required></div><div class="field"><label>Account (source / withdrawal destination)</label><select id="goalAccount" required><option value="">Select account</option>${state.data.accounts.map(a=>`<option value="${a.id}" ${move?.accountId===a.id?"selected":""}>${esc(a.name)} · ${money(accountBalance(a.id))}</option>`).join('')}</select></div><div class="field"><label>Savings method</label><select id="goalMode"><option value="reserve" ${move?.mode==='reserve'?'selected':''}>Reserve in selected account</option><option value="transfer" ${move?.mode==='transfer'?'selected':''}>Transfer to / from savings account</option><option value="envelope" ${move&&!move.mode||move?.mode==='envelope'?'selected':''}>Separate savings envelope (legacy)</option></select></div><div class="field"><label>Savings account (transfer only)</label><select id="goalSavingsAccount"><option value="">Select savings account</option>${state.data.accounts.map(a=>`<option value="${a.id}" ${move?.savingsAccountId===a.id?'selected':''}>${esc(a.name)}</option>`).join('')}</select></div><div class="form-grid">${dateFields('goalMove',move?.date||currentEthiopianDate())}</div><button class="btn">Save</button></form>`:`<form id="goalForm"><div class="field"><label>Name</label><input id="goalName" required maxlength="100" value="${esc(g?.name||'')}"></div><div class="field"><label>Target (ETB)</label><input id="goalTarget" type="${privateAmounts?'password':'number'}" inputmode="decimal" min="0.01" step="0.01" required value="${g?.target||''}"></div><label class="goal-deadline"><input type="checkbox" id="goalDeadline" ${g?.deadline?'checked':''}> Set deadline (E.C.)</label><div id="goalDueFields" class="form-grid" ${g?.deadline?'':'hidden'}>${dateFields('goalDue',g?.deadline||currentEthiopianDate())}</div><button class="btn">Save goal</button></form>`}</div></div>`;
-  }
-  if(m.type==='breakdown'){
-    const type=m.breakdownType==='income'?'income':'expense';
-    const totals=monthTotals(state.reportYear,state.reportMonth);
-    const total=type==='income'?totals.income:totals.expense;
-    const tx=[...totals.tx].filter(t=>t.type===type).sort(newestFirst);
-    const grouped={};
-    tx.forEach(item=>allocations(item).forEach(s=>{
-      if(!grouped[s.categoryId]) grouped[s.categoryId]={total:0,count:0};
-      grouped[s.categoryId].total+=Number(s.amount);
-      grouped[s.categoryId].count+=1;
-    }));
-    const categories=Object.entries(grouped).sort((a,b)=>b[1].total-a[1].total);
-    const accentClass=type==='income'?'income-text':'expense-text';
-    const title=type==='income'?'Income':'Expense';
-    return `<div class="modal-wrap"><div class="modal breakdown-modal">
-      <div class="section-title"><div><h2>${type==='income'?'📈':'📉'} ${title} breakdown</h2><div class="row-sub">${MONTHS[state.reportMonth-1]} ${state.reportYear} E.C.${state.reportMonth===12?' + ጳጉሜ':''}</div></div><button class="icon-btn" data-action="closeModal" aria-label="Close dialog">✕</button></div>
-
-      <div class="breakdown-total">
-        <span>Total ${title.toLowerCase()} this month</span>
-        <strong class="${accentClass}">${money(total)}</strong>
-        <small>${tx.length} ${tx.length===1?'entry':'entries'} across ${categories.length} ${categories.length===1?'category':'categories'}</small>
-      </div>
-
-      <div class="breakdown-section">
-        <div class="breakdown-heading"><div><h3>Monthly category totals</h3><p>Repeated entries in the same category are added together.</p></div></div>
-        ${categories.length?`<div class="breakdown-summary-list">${categories.map(([cid,data])=>{const share=total?data.total/total*100:0;return `
-          <div class="breakdown-summary-row">
-            <div class="breakdown-summary-main">
-              <div class="breakdown-category-name">${categoryLabel(cid)}</div>
-              <div class="breakdown-meta">${data.count} ${data.count===1?'entry':'entries'} · ${privateAmounts?"••••":share.toFixed(1)+"%"} of total</div>
-              <div class="breakdown-bar"><i class="${type}" style="width:${Math.max(0,Math.min(100,share))}%"></i></div>
-            </div>
-            <strong class="breakdown-category-total ${accentClass}">${money(data.total)}</strong>
-          </div>`;}).join('')}</div>`:'<div class="empty">No category data for this month.</div>'}
-      </div>
-
-      <div class="breakdown-section">
-        <div class="section-title"><h3>Individual entries</h3><button class="chip" data-open-breakdown-entries="${type}">View in Entries</button></div>
-        ${tx.length?`<button class="wallet-nav-row detail-view-link" data-action="breakdownEntries"><span class="wallet-nav-icon">${uiIcon('entries')}</span><span class="wallet-nav-label">View ${tx.length} ${title.toLowerCase()} ${tx.length===1?'entry':'entries'}</span>${uiIcon('next')}</button>`:`<div class="empty">No ${title.toLowerCase()} entries this month.</div>`}
-      </div>
-    </div></div>`;
   }
   if(m.type==='tx'){
     const v = m.values || {type:'expense',amount:'',categoryId:'',accountId:state.data.accounts[0]?.id||'',note:'',date:currentEthiopianDate()};
@@ -917,7 +918,79 @@ function animateRing(previous,oldValue){
   }
   tick(start);
 }
-let renderId=0,returnFocus=null,walletMotion=false,monthTransition=null;
+// The cards retain their real dimensions while travelling. The front card
+// unfolds instead of squashing/stretching its heading, artwork and balance.
+const WALLET_DURATION=660;
+const WALLET_EASE='cubic-bezier(.22,.78,.22,1)';
+function walletVisible(el,rect,main){
+  const viewport=main.getBoundingClientRect(),rail=el.closest('.wallet-scroll-stack');
+  const clip=rail?.getBoundingClientRect()||viewport;
+  return rect.width>0&&rect.height>0&&rect.bottom>Math.max(viewport.top,clip.top)&&rect.top<Math.min(viewport.bottom,clip.bottom);
+}
+function walletSnapshot(main){
+  const cards=new Map();
+  for(const el of main.querySelectorAll('[data-wallet-id]')){
+    const rect=el.getBoundingClientRect();
+    if(!walletVisible(el,rect,main))continue;
+    const value=el.querySelector('.art-wallet-value')?.getBoundingClientRect();
+    const front=el.classList.contains('wallet-front');
+    const ghost=front?el.cloneNode(true):null;
+    const clip=front?getComputedStyle(el).clipPath:null;
+    const frontClip=clip?.startsWith('inset(')?clip:'inset(0 0 0 0 round 25px)';
+    cards.set(el.dataset.walletId,{rect,value,front,ghost,frontClip});
+  }
+  return cards;
+}
+function walletTransform(from,to){
+  return `translate(${from.left-to.left}px,${from.top-to.top}px) scaleX(${from.width/Math.max(1,to.width)})`;
+}
+function animateWalletSelection(main,previous){
+  const stack=main.querySelector('.wallet-stack');
+  if(!stack||!previous.size)return;
+  const opts={duration:WALLET_DURATION,easing:WALLET_EASE};
+  const stackRect=stack.getBoundingClientRect();
+  const targets=[...stack.querySelectorAll('[data-wallet-id]')].map(el=>({el,to:el.getBoundingClientRect()}));
+  for(const {el,to} of targets){
+    const from=previous.get(el.dataset.walletId);
+    if(!from||!walletVisible(el,to,main)||!el.animate)continue;
+    const front=el.classList.contains('wallet-front');
+    const start=walletTransform(from.rect,to);
+    const origin='top left';
+    if(front&&!from.front){
+      const hidden=Math.max(0,to.height-from.rect.height);
+      const value=el.querySelector('.art-wallet-value'),v=value?.getBoundingClientRect();
+      // The real foreground card grows vertically by revealing the art,
+      // with its value travelling independently rather than distorting.
+      el.animate([{transform:start,transformOrigin:origin,clipPath:`inset(0 0 ${hidden}px 0 round 23px)`},{transform:'none',transformOrigin:origin,clipPath:'inset(0 0 0 0 round 25px)'}],opts);
+      if(value&&v&&from.value){
+        const x=(from.value.right-from.rect.right)-(v.right-to.right);
+        const y=(from.value.top-from.rect.top)-(v.top-to.top);
+        const scale=Math.min(1,Math.max(.62,from.value.height/Math.max(1,v.height)));
+        value.animate([{transform:`translate(${x}px,${y}px) scale(${scale})`,transformOrigin:'top right'},{transform:'none',transformOrigin:'top right'}],opts);
+      }
+      el.querySelector('.wallet-reserved')?.animate([{opacity:0},{opacity:1}],{duration:300,delay:250,easing:'ease-out',fill:'backwards'});
+    }else if(from.front&&!front&&from.ghost){
+      // Let the previous front card visibly fold away behind the new front.
+      // This decorative copy has no IDs, event handlers, or accessible content.
+      const ghost=from.ghost;
+      ghost.classList.add('wallet-motion-ghost');
+      ghost.removeAttribute('data-wallet-id');ghost.removeAttribute('data-wallet-select');ghost.removeAttribute('aria-pressed');ghost.removeAttribute('aria-label');
+      ghost.setAttribute('aria-hidden','true');ghost.tabIndex=-1;ghost.inert=true;
+      Object.assign(ghost.style,{left:`${from.rect.left-stackRect.left}px`,top:`${from.rect.top-stackRect.top}px`,width:`${from.rect.width}px`,height:`${from.rect.height}px`});
+      stack.append(ghost);
+      const move=`translate(${to.left-from.rect.left}px,${to.top-from.rect.top}px) scaleX(${to.width/Math.max(1,from.rect.width)})`;
+      const hidden=Math.max(0,from.rect.height-to.height);
+      const a=ghost.animate([{transform:'none',clipPath:from.frontClip,opacity:1,offset:0},{transform:move,clipPath:`inset(0 0 ${hidden}px 0 round 23px)`,opacity:1,offset:.78},{transform:move,clipPath:`inset(0 0 ${hidden}px 0 round 23px)`,opacity:0,offset:1}],{...opts,fill:'forwards'});
+      a.finished.then(()=>ghost.remove(),()=>ghost.remove());
+      el.animate([{transform:start,transformOrigin:origin,opacity:0,offset:0},{transform:'none',transformOrigin:origin,opacity:0,offset:.67},{transform:'none',transformOrigin:origin,opacity:1,offset:1}],opts);
+    }else if(Math.abs(from.rect.left-to.left)>1||Math.abs(from.rect.top-to.top)>1||Math.abs(from.rect.width-to.width)>1){
+      el.animate([{transform:start,transformOrigin:origin},{transform:'none',transformOrigin:origin}],opts);
+    }
+  }
+  main.querySelector('.wallet-activity:not(.wallet-all-activity)')?.animate([{opacity:.52,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:420,delay:110,easing:WALLET_EASE,fill:'backwards'});
+}
+
+let renderId=0,returnFocus=null,monthTransition=null;
 const MONTH_DURATION=520;
 function cancelMonthTransition(){
   const active=monthTransition;
@@ -928,7 +1001,7 @@ function cancelMonthTransition(){
 // Only month-dependent content crossfades; controls and scroll position stay put.
 // Each new interaction cancels the previous snapshot, so fast taps never queue
 // animations or expose a stale snapshot when amounts are hidden.
-async function render({monthChange=false}={}){
+async function render({monthChange=false,walletChange=false}={}){
   const id=++renderId;
   cancelMonthTransition();
   if(state.modal&&!document.querySelector('.modal')){
@@ -943,7 +1016,7 @@ async function render({monthChange=false}={}){
     document.documentElement.classList.add('month-transition');
     let transition;
     try{
-      transition=document.startViewTransition(()=>{if(id===renderId)renderDOM({monthChange});});
+      transition=document.startViewTransition(()=>{if(id===renderId)renderDOM({monthChange,walletChange});});
     }catch(_){
       document.documentElement.classList.remove('month-transition');
     }
@@ -956,7 +1029,7 @@ async function render({monthChange=false}={}){
       return;
     }
   }
-  renderDOM({monthChange});
+  renderDOM({monthChange,walletChange});
   if(crossfade){
     // Older browsers: a subtle content-only reveal, no lateral slide or blank frame.
     for(const el of document.querySelectorAll('main [data-month-region]')){
@@ -964,7 +1037,7 @@ async function render({monthChange=false}={}){
     }
   }
 }
-function renderDOM({monthChange=false}={}){
+function renderDOM({monthChange=false,walletChange=false}={}){
   cancelAnimationFrame(ringFrame);
   const previous=new Map();
   if(!privateAmounts)for(const el of document.querySelectorAll('.spend-ring circle[data-spend-pick],.spend-ring circle[data-spend-ghost]')){
@@ -982,10 +1055,8 @@ function renderDOM({monthChange=false}={}){
   const monthFocus=activeMonth?(document.activeElement.id==='homeMonth'?'#homeMonth':document.activeElement.dataset.action==='prevMonth'?'[data-action=prevMonth]':'[data-action=nextMonth]'):null;
   const homeScroll=samePage?prior.querySelector('.home-wallet-scroll')?.scrollLeft:undefined;
   const backScroll=samePage?prior.querySelector('.wallet-back-stack')?.scrollTop:undefined;
-  const oldWallets=new Map();
-  if(samePage&&walletMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-    prior.querySelectorAll('[data-wallet-id]').forEach(el=>oldWallets.set(el.dataset.walletId,el.getBoundingClientRect()));
-  }
+  const animateWallet=walletChange&&samePage&&state.page==='accounts'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const oldWallets=animateWallet?walletSnapshot(prior):new Map();
   $app.innerHTML=pageHTML();
   enhanceFormSheets();
   document.querySelector('main').scrollTop=offset;
@@ -996,15 +1067,9 @@ function renderDOM({monthChange=false}={}){
   if(homeRail&&homeScroll!==undefined)homeRail.scrollLeft=homeScroll;
   const backRail=document.querySelector('.wallet-back-stack');
   if(backRail&&backScroll!==undefined)backRail.scrollTop=backScroll;
-  if(walletMotion){
-    for(const el of document.querySelectorAll('[data-wallet-id]')){
-      const from=oldWallets.get(el.dataset.walletId),to=el.getBoundingClientRect();
-      if(!from||!to.width||!to.height)continue;
-      if(from.bottom<0||from.top>innerHeight)continue;
-      el.animate([{transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scale(${from.width/to.width},${from.height/to.height})`,transformOrigin:'top left'},{transform:'none',transformOrigin:'top left'}],{duration:300,easing:'cubic-bezier(.2,.8,.2,1)'});
-    }
+  if(walletChange&&state.page==='accounts'){
+    if(animateWallet)animateWalletSelection(document.querySelector('main'),oldWallets);
     document.querySelector('.wallet-front')?.focus({preventScroll:true});
-    walletMotion=false;
   }
   animateRing(previous,oldValue);
   bind();
@@ -1054,7 +1119,7 @@ function bind(){
   document.querySelectorAll('[data-wallet-select]').forEach(b=>b.onclick=()=>{
     if(state.walletSelectedId===b.dataset.walletSelect)return;
     state.walletSelectedId=b.dataset.walletSelect;
-    walletMotion=true;render();
+    render({walletChange:true});
   });
   const rail=document.querySelector('.home-wallet-scroll');
   if(rail){
@@ -1126,7 +1191,7 @@ function bind(){
     if(a==='addCategory') state.modal={type:'category',categoryType:categoryTab};
     if(a==='editBudget') state.modal={type:'budget'};
     if(a==='annualMonths'||a==='savingsRules')state.modal={type:a};
-    if(a==='breakdownEntries')state.modal={type:a,breakdownType:state.modal.breakdownType};
+    if(a==='breakdownEntries'||a==='backToBreakdown')state.modal={type:a==='breakdownEntries'?'breakdownEntries':'breakdown',breakdownType:state.modal.breakdownType};
     if(a==='addTemplate') state.modal={type:'template'};
     if(a==='toggleTheme'){ toggleTheme(); return render(); }
     if(a==='closeModal') state.modal=null;

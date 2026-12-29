@@ -1,0 +1,96 @@
+/* Home cash-flow sheets and wallet selection motion.
+   Scoped to these two interactions; existing themes and approved card art are untouched. */
+.flow-sheet-wrap{
+  background:rgba(8,9,15,.58);backdrop-filter:blur(5px);
+  padding:8px;place-items:end center
+}
+html body .modal.flow-sheet{
+  --flow-accent:var(--good);
+  width:min(560px,100%);max-height:92dvh;padding:0;
+  display:flex;flex-direction:column;gap:0;overflow:hidden;
+  background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:26px;
+  font-family:inherit
+}
+html body .modal.flow-expense{--flow-accent:var(--bad)}
+.flow-sheet-header{
+  display:flex;align-items:center;gap:10px;flex:none;
+  padding:15px 17px;border-bottom:1px solid var(--line)
+}
+.flow-heading-icon{
+  width:43px;height:43px;border-radius:14px;display:grid;place-items:center;flex:none;
+  background:color-mix(in srgb,var(--flow-accent) 14%,var(--card));color:var(--flow-accent)
+}
+.flow-heading-icon .ui-icon{width:24px;height:24px}
+.flow-sheet-heading{flex:1;min-width:0;display:grid;gap:3px}
+.flow-sheet-heading h2{margin:0;font-size:19px;line-height:1.25;font-weight:750;letter-spacing:-.4px}
+.flow-sheet-heading small{color:var(--muted);font-size:12px;line-height:1.4}
+.flow-sheet-header :is(.flow-sheet-close,.flow-sheet-back){flex:none;width:42px;height:42px;padding:0;border-radius:50%}
+.flow-sheet-header :is(.flow-sheet-close,.flow-sheet-back) .ui-icon{width:22px;height:22px}
+.flow-sheet-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;display:flex;flex-direction:column;gap:13px;padding:17px}
+.flow-sheet-body>*{flex:none;min-width:0}
+.flow-total-card{
+  display:grid;gap:12px;padding:16px 17px;border-radius:20px;
+  border:1px solid color-mix(in srgb,var(--flow-accent) 23%,var(--line));
+  background:radial-gradient(ellipse at 100% 0,color-mix(in srgb,var(--flow-accent) 15%,transparent),transparent 74%),var(--card)
+}
+.flow-total-top{display:flex;align-items:center;justify-content:space-between;gap:7px;font-size:13px;font-weight:650;color:var(--muted)}
+.flow-total-top .ui-icon{width:25px;height:25px;color:var(--flow-accent)}
+.flow-total-amount{color:var(--flow-accent);font-size:clamp(29px,8vw,38px);font-weight:800;line-height:1.17;letter-spacing:-.9px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.flow-total-amount .amount-unit{font-size:.54em;letter-spacing:0;margin-left:4px}
+.flow-total-meta{display:flex;gap:7px;flex-wrap:wrap;align-items:center;color:var(--muted);font-weight:600;font-size:11px}
+.flow-total-meta>span{background:var(--soft);padding:5px 9px;border-radius:8px}
+.flow-section-title{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px}
+.flow-section-title h3{font-size:16px;font-weight:750;letter-spacing:-.25px;margin:0}
+.flow-section-title small{font-size:11px;color:var(--muted)}
+.flow-category-list,.flow-entry-list{display:grid;gap:0;border:1px solid var(--line);border-radius:17px;background:var(--card);overflow:hidden}
+.flow-category-row{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,auto);gap:9px;align-items:center;padding:13px 11px}
+.flow-category-row+.flow-category-row,.flow-entry-row+.flow-entry-row{border-top:1px solid var(--line)}
+.flow-category-row .category-tile{width:38px;height:38px;font-size:20px;border-radius:12px;background:color-mix(in srgb,var(--flow-accent) 13%,var(--card))}
+.flow-category-main,.flow-entry-copy{display:grid;gap:4px;min-width:0}
+.flow-category-main>strong,.flow-entry-copy>strong{font-size:13px;font-weight:750;line-height:1.35;overflow-wrap:anywhere}
+.flow-category-main small,.flow-entry-copy small{font-size:11px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+.flow-category-meter{height:5px;background:var(--soft);border-radius:20px;margin-top:3px;overflow:hidden}
+.flow-category-meter>i{display:block;height:100%;border-radius:20px;background:var(--flow-accent)}
+.flow-row-money{min-width:0;max-width:155px;text-align:right;overflow-wrap:anywhere;color:var(--flow-accent);font-size:14px;font-variant-numeric:tabular-nums;line-height:1.3;font-weight:750}
+.flow-row-money .amount-unit{font-size:.73em;margin-left:2px}
+.flow-entry-link{border:1px solid var(--line);border-radius:16px;background:var(--soft);padding:11px 12px}
+.flow-entry-link .wallet-nav-icon{background:var(--card)}
+.flow-entry-link-copy{display:grid;gap:3px;text-align:left;flex:1;min-width:0}
+.flow-entry-link-copy strong{font-size:13px;font-weight:700}
+.flow-entry-link-copy small{font-size:11px;color:var(--muted)}
+.flow-empty{display:grid;place-items:center;gap:10px;text-align:center;color:var(--muted);border:1px solid var(--line);border-radius:17px;padding:23px 10px;font-size:13px}
+.flow-entry-row{padding:12px 11px;min-width:0}
+.flow-entry-main{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,auto);align-items:start;gap:9px}
+.flow-entry-main .entry-tile{width:38px;height:38px}
+.flow-note{white-space:pre-wrap}
+.flow-entry-splits{display:grid;gap:5px;margin:10px 0 0 45px;padding:9px;border-radius:10px;background:var(--soft);font-size:11px}
+.flow-entry-splits>div{display:flex;justify-content:space-between;gap:7px;align-items:baseline;overflow-wrap:anywhere}
+.flow-entry-splits strong{flex:none;color:var(--flow-accent)}
+.flow-sheet-footer{padding:12px 17px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--card);flex:none}
+.flow-open-entries{display:flex;gap:8px;width:100%;min-height:46px;border-radius:14px;font-size:13px;font-weight:750}
+.flow-open-entries .ui-icon:last-child{margin-left:auto;width:17px;height:17px}
+.flow-open-entries .ui-icon:first-child{margin-right:auto;width:19px;height:19px}
+@media(max-width:420px){
+  .flow-sheet-wrap{padding:4px}
+  .flow-sheet-header{padding:13px 12px;gap:8px}
+  .flow-sheet-heading h2{font-size:18px}
+  .flow-heading-icon{width:39px;height:39px}
+  .flow-sheet-body{padding:14px 12px}
+  .flow-sheet-footer{padding:10px 12px max(10px,env(safe-area-inset-bottom))}
+  .flow-row-money{max-width:112px;font-size:13px}
+  .flow-category-row,.flow-entry-main{gap:7px}
+}
+@media(max-width:350px){
+  .flow-sheet-heading h2{font-size:16px}
+  .flow-category-row,.flow-entry-row{padding-inline:9px}
+  .flow-category-row .category-tile,.flow-entry-main .entry-tile{width:32px;height:32px;font-size:17px}
+  .flow-row-money{max-width:95px;font-size:12px}
+}
+/* Decorative outgoing card: below the expanding selected card, never interactive. */
+.wallet-stack>.wallet-motion-ghost{
+  position:absolute;z-index:1;pointer-events:none;user-select:none;
+  margin:0;min-height:0;max-height:none;aspect-ratio:auto;
+  transform-origin:top left
+}
+.wallet-stack .art-wallet:not(.wallet-motion-ghost):active{filter:brightness(1.055)}
+@media(prefers-reduced-motion:reduce){.wallet-stack .art-wallet{transition:none!important}}
