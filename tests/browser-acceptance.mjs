@@ -178,7 +178,9 @@ try{
     await tap('[data-wallet-select="'+next+'"]');
     await p.waitForFunction(id=>document.querySelector('[data-wallet-select="'+id+'"]')?.getAttribute('aria-pressed')==='true',next);
     assert.equal(await p.locator('.wallet-motion-layer').count(),0);
-    await tap('[data-wallet-select="long_label"]');
+    // Stacked cards deliberately overlap: select the visible top strip, not
+    // the geometrical center of a card hidden behind its neighbour.
+    await p.locator('[data-wallet-select="long_label"]').click({position:{x:30,y:20}});
     await p.waitForFunction(()=>document.querySelector('[data-wallet-select="long_label"]')?.getAttribute('aria-pressed')==='true');
     assert.equal(await p.evaluate(()=>{const r=document.querySelector('[data-wallet-select="long_label"]').getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1}),true,'long account card overflow');
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
