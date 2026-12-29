@@ -1,6 +1,6 @@
 # BirrTrack 2.0 — release candidate hardening and acceptance
 
-Scope: `release/phase-0` / Cloudflare Beta only. The GitHub Pages production branch `main` (1.1.0) must not be moved as part of this work. No personal ledger is used in testing.
+Scope: `release/phase-0` / Cloudflare Beta only. The GitHub Pages production branch `main` (1.1.0) must not be moved as part of this work. Automated browser and regression suites use synthetic records only. The historical backup check is private and read-only.
 
 ## Phase 1 — implemented in UI.20
 
@@ -11,17 +11,37 @@ Scope: `release/phase-0` / Cloudflare Beta only. The GitHub Pages production bra
 - Escape user-configured icons and reject unsafe icon markup. Use an explicit startup error/retry screen instead of silently resetting.
 - Keep both approved theme stylesheets, the font, the 1,350 ms Option B account motion, sheet/pop-up and page layouts unchanged. Advance asset cache revision to UI.20 and cache-bust both app modules. UI.17 live testing exposed an old-worker/new-library mismatch; UI.18 added coordinated module URLs and a startup retry fallback, but live hosting still served stale query-string responses. UI.19 emits uniquely named physical modules and stylesheets plus shell/update cache headers. Retain UTF-8 BOM in CSV.
 
-## Phase 2 — evidence and gates
+## Phase 2 — evidence and gates (29 December 2026)
 
-Live Beta UI.19: the uniquely named script loaded and Home rendered; the income/expense sheets, private amount control (password → number → password), account selection and both themes were checked without editing the ledger. The app update prompt appeared but its completion still requires cross-engine verification. 
+**Automated acceptance: PASS. Production sign-off: HOLD for physical-device/manual gates.**
 
-An earlier user-supplied version-1 backup was checked read-only in a private workspace: new validation returned zero issues; 17 independent account balance/all-account/monthly income, expense and net checks matched. No personal data or fixture from that file is stored in this repository or CI.
+Tested application commit: [4ae6af74](https://github.com/Robel43/finance-tracker/commit/4ae6af74b1ec8354d3d13e0ecdcd54d4559dcba2). Hosted [acceptance run 52509088297](https://github.com/Robel43/finance-tracker/actions/runs/52509088297) completed successfully on all three engines. No application code is changed by this evidence update.
 
-Hosted UI.19 test run 52508125359: **WebKit passed** all checks including stale worker update, database migration, UI, save, CSV, restore, merge, snapshots and offline network-failure launch/write. Firefox and Chromium reached the updated app but timed out waiting for the update button; the harness is being refined to accept automatic activation when no previous client remains and to log the worker state on failure. Full cross-engine acceptance is still pending. Subsequent Firefox run completed the worker upgrade, migration and both-theme UI checks but timed out on merge feedback; UI.20 separates ledger verification from transient toast timing. A Chromium worker remained installing on the test runner; UI.20 drains and caches verified assets sequentially and increases the installation test timeout. The new suite also executes all major financial forms in disposable storage.
+| Check | Result |
+| --- | --- |
+| Local regression suite (`node --test tests/*.test.mjs`) | PASS — 64/64 (28 new cases) |
+| Beta production-style build (`python3 build-beta.py`) | PASS |
+| Chromium, 390×844 touch viewport | PASS |
+| Firefox, 1280×900 desktop viewport | PASS |
+| WebKit, 390×844 touch viewport | PASS |
+| Previous v1 backup validation (private, read-only) | PASS — zero issues, 17 independent balance/month-total checks |
+| Live Cloudflare Beta UI.20 | PASS — physically versioned script rendered Home |
+| Approved visual design | PASS — both source stylesheets and font unchanged; existing Option B motion regression passes |
 
-Local command `node --test tests/*.test.mjs`: 64/64 passed (28 new cases). `python3 build-beta.py`: successful. Covers source/render regression, cent precision, financial arithmetic, validation, stale writes, merge, reserve protection, date boundaries, CSV bytes, every page with populated synthetic data in both themes, privacy and build/service-worker asset integrity.
+Each hosted real-browser run checked:
 
-A separate `tests/browser-acceptance.mjs` runs only against a disposable localhost origin. It uses real IndexedDB and the production v2 database layout; tests clean install, upgrade, both themes, card selection, navigation and breakdowns, private monetary input, saved data, CSV download, restore/merge rejection, snapshot recovery, and offline reload/write. The local execution machine has no supported browser engine binary; browser acceptance is **not yet signed off**. The first hosted run passed every local test and build but could not install browser dependencies on ubuntu-latest (26.04); pin ubuntu-24.04 for the next run. Run it on a machine with Playwright (Chromium, WebKit, Firefox):
+- Clean initialization, stale worker startup and safe update, production-compatible v2→v3 IndexedDB migration, and record-by-record preservation.
+- Both themes, main pages, navigation, card selection, Home breakdown sheets, privacy, narrow-screen layout checks and back-button containment.
+- Private amount entry, rejection of excessive decimal precision, successful entry persistence, Amharic text and UTF-8 BOM in downloaded CSV.
+- Malformed restore and conflicting merge rejection, successful restore, snapshot reinstatement and non-conflicting merge.
+- Actual forms: transfer, loan, repayment, reconciliation, reserved savings, budget, recurring payment, category and template; validate resulting ledger.
+- Offline server-network failure launch, offline entry, reload persistence and no uncaught page errors.
+
+Earlier attempts discovered the stale module delivery problem, a worker installation stall and feedback timing issues. Unique revisioned asset paths, sequential verified asset installation, worker observation, safe form submissions and fixed toast timing address these. The final passing matrix exercised the corrected paths.
+
+The previous backup was validated only inside a private workspace; no personal data was posted to GitHub, CI or Beta. Its 17 account/total/month checks matched an independent integer-cent calculation. This is not a destructive restore of a live personal ledger. The actual live Beta smoke test checked both themes, account selection, both breakdowns, and masking/revealing amounts, with no transaction writes.
+
+Run it on a machine with Playwright (Chromium, WebKit, Firefox):
 ```sh
 python3 build-beta.py
 npm install --no-save --no-package-lock playwright@1.56.1
@@ -31,10 +51,9 @@ BROWSER=firefox DESKTOP=1 node tests/browser-acceptance.mjs
 BROWSER=webkit node tests/browser-acceptance.mjs
 ```
 
-Remaining release gates (all required, not claims of completion):
-- All three real-browser runs green, with no data loss, unhandled browser errors or visual regressions.
+Remaining production gates (not claims of completion):
 - Real Android Chrome (normal, installed PWA, offline, update from earlier cached Beta); real iOS Safari (if supported), including long text, both themes, keyboard/form behavior and slow card motion.
-- Representative restore/merge from an independently exported production backup (test a copy in isolated Beta; never overwrite the only copy); verify every account and month total, loan principal/repayment, split, savings location, budgets, recurring history and Amharic CSV in actual Excel.
+- A supervised restore of a copy of the latest production export into a disposable browser profile, followed by comparison with production totals; historical v1 validation and synthetic actual restore already passed. Confirm Amharic CSV in actual Excel, not just its tested bytes.
 - Manual accessibility/touch checks including reduced motion, keyboard focus, narrow screen, long account/category names; check layout at text zoom.
 - Check production backup procedure, release notes, deploy configuration, and a forward-compatible rollback candidate. Production 1.1.0 uses IndexedDB schema 2; the candidate upgrades to schema 3. Do not blindly roll back to 1.1.0 after a schema migration. An old version cannot reliably open the upgraded DB. Export and retain an independent pre-upgrade JSON backup and rehearse recovery using a disposable copy (never erase the only data).
 - Final release approval after all blocking issues are resolved. Do not deploy or merge to production from this acceptance workflow.
