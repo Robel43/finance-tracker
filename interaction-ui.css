@@ -241,3 +241,168 @@ html.month-transition::view-transition-new(*){animation-duration:820ms}
 @media(prefers-reduced-motion:reduce){
   .wallet-stack .art-wallet,.flow-sheet,.modal-wrap .modal{animation:none!important;transition:none!important}
 }
+
+/* UI.14 — one semantic pair, with theme-appropriate contrast.
+   The approved brand, card surfaces, wallet artwork and category colors stay intact. */
+:root,html[data-theme=light]{--good:#007b55;--chart-income:var(--good);--chart-expense:var(--bad)}
+html[data-theme=dark]{--chart-income:var(--good);--chart-expense:var(--bad)}
+html body .home-flow-item.income .flow-icon,
+html body .home-quick.income>span,
+html body .recent-icon.income{
+  color:var(--chart-income);background:color-mix(in srgb,var(--chart-income) 14%,var(--card))
+}
+html body .home-flow-item.expense .flow-icon,
+html body .home-quick.expense>span{
+  color:var(--chart-expense);background:color-mix(in srgb,var(--chart-expense) 14%,var(--card))
+}
+.home-flow-item.income .flow-text strong{color:var(--chart-income)}
+.home-flow-item.expense .flow-text strong{color:var(--chart-expense)}
+/* Keep the violet hero artwork, while providing a readable base for its totals. */
+html[data-theme=dark] .home-balance-flow{background:rgba(30,26,62,.83)}
+html body .balance-net:not(.masked){color:var(--chart-income);background:color-mix(in srgb,var(--chart-income) 12%,var(--card))}
+html body .balance-net.negative:not(.masked){color:var(--chart-expense);background:color-mix(in srgb,var(--chart-expense) 12%,var(--card))}
+html body .modal.flow-sheet{--flow-accent:var(--chart-income)}
+html body .modal.flow-expense{--flow-accent:var(--chart-expense)}
+html body .modal.flow-savings{--flow-accent:var(--brand)}
+main[data-current-page="analytics"] .trend-v2 i{background:var(--chart-expense);opacity:.65}
+main[data-current-page="analytics"] .trend-v2 button[aria-pressed=true] i{background:var(--chart-expense);opacity:1}
+.vbar.net.positive,.dot.net-positive{background:var(--chart-income)}
+.vbar.net.negative,.dot.net-negative{background:var(--chart-expense)}
+html.private-amounts .home-flow-item .flow-text strong{color:inherit}
+html.private-amounts .vbar{visibility:hidden}
+
+/* Entries: a single touch target per ledger row; detailed content and actions
+   are moved into the sheet rather than repeating at the bottom of every row. */
+.entry-record.entry-record-button{
+  display:block;width:100%;text-align:left;min-height:62px;
+  background:transparent;color:var(--ink);font:inherit;border:0;border-radius:0;
+  padding:9px 10px;cursor:pointer
+}
+.entry-record-button+.entry-record-button{border-top:1px solid var(--line)}
+.entry-record-button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.entry-record-button:active{background:color-mix(in srgb,var(--brand) 8%,var(--card))}
+.entry-record-button .entry-main{align-items:center;gap:8px}
+.entry-record-button .entry-tile{width:39px;height:39px;font-size:20px}
+.entry-record-button .entry-text{gap:3px;overflow:hidden}
+.entry-record-button .entry-text>strong,.entry-record-button .entry-text>small{
+  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+.entry-record-button .entry-amount{max-width:40%}
+.entry-chevron{display:grid;place-items:center;color:var(--muted);flex:none}
+.entry-chevron .ui-icon{width:15px;height:15px}
+main[data-current-page="transactions"] .entry-scope{margin-bottom:9px}
+main[data-current-page="transactions"] .home-month-switcher{margin-bottom:10px}
+main[data-current-page="transactions"] .entry-search-row{margin-bottom:12px}
+main[data-current-page="transactions"] .entry-date-group{margin-bottom:10px}
+main[data-current-page="transactions"] .entry-date-group h3{margin-bottom:5px}
+main[data-current-page="transactions"] .entry-list-heading{margin-bottom:7px}
+.entry-detail-total{display:grid;gap:12px;padding:15px;border:1px solid var(--line);border-radius:18px;
+  background:linear-gradient(125deg,color-mix(in srgb,var(--flow-accent) 9%,var(--card)),var(--card))}
+.entry-detail-total>div{display:flex;align-items:center;gap:10px;min-width:0}
+.entry-detail-total>div>div{display:grid;gap:3px;min-width:0}
+.entry-detail-total>div strong{font-size:16px;overflow-wrap:anywhere}
+.entry-detail-total>div small{font-size:12px;color:var(--muted)}
+.entry-detail-total .entry-amount{font-size:clamp(25px,7vw,34px);text-align:left;max-width:100%;line-height:1.25}
+.entry-detail-total .amount-unit{font-size:.48em;margin-left:4px}
+.entry-detail-facts{margin:0;display:grid;gap:0;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.entry-detail-facts>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 13px}
+.entry-detail-facts>div+div{border-top:1px solid var(--line)}
+.entry-detail-facts dt{color:var(--muted);font-size:12px;flex:none}
+.entry-detail-facts dd{margin:0;font-size:13px;font-weight:650;text-align:right;max-width:70%;overflow-wrap:anywhere}
+.entry-detail-facts>.entry-detail-note{display:grid;gap:5px}
+.entry-detail-note dd{max-width:100%;text-align:left;white-space:pre-wrap}
+.entry-detail-section{display:grid;gap:7px}
+.entry-detail-section h3{font-size:14px;margin:0}
+.entry-detail-section .entry-allocations{margin:0;padding:11px;gap:9px}
+.entry-detail-section .entry-allocations>div{font-size:13px}
+.entry-detail-section .entry-tags span{font-size:12px;padding:6px 9px}
+.entry-detail-actions{display:flex;gap:8px;padding:11px 15px max(11px,env(safe-area-inset-bottom));border-top:1px solid var(--line);flex:none}
+.entry-detail-actions>.btn{width:100%}
+.entry-detail-action{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+  min-width:0;min-height:58px;border:1px solid var(--line);border-radius:13px;background:var(--soft);color:var(--ink);
+  font:inherit;font-size:12px;font-weight:700;padding:7px 4px;cursor:pointer}
+.entry-detail-action .ui-icon{width:21px;height:21px}
+.entry-detail-action.entry-edit-action{background:var(--brand);color:var(--onbrand);border-color:var(--brand)}
+.entry-detail-action.entry-delete{color:var(--bad);background:color-mix(in srgb,var(--bad) 7%,var(--card));border-color:color-mix(in srgb,var(--bad) 22%,var(--line))}
+@media(max-width:380px){
+  .entry-record.entry-record-button{padding:8px 9px;min-height:59px}
+  .entry-record-button .entry-tile{width:36px;height:36px;font-size:19px}
+  .entry-record-button .entry-main{gap:6px}
+  .entry-record-button .entry-amount{font-size:13px}
+  .entry-record-button .entry-chevron .ui-icon{width:13px;height:13px}
+}
+
+/* Short transaction form. Essential fields (including Note) come first.
+   All quick amounts are reachable in a single horizontal scroll row. */
+.tx-modal.form-sheet .sheet-header{padding:11px 14px}
+.tx-modal.form-sheet .sheet-title-icon{width:37px;height:37px;border-radius:12px}
+.tx-modal.form-sheet .sheet-form-body{padding:12px 14px;gap:10px}
+.tx-modal.form-sheet .sheet-form-footer{padding:10px 14px max(10px,env(safe-area-inset-bottom))}
+.tx-modal.form-sheet .tx-type-toggle{padding:4px;gap:4px}
+.tx-modal.form-sheet .tx-type-toggle button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:5px 8px;font-size:13px}
+.tx-modal.form-sheet .tx-type-toggle .ui-icon{width:18px;height:18px}
+.tx-modal.form-sheet .amount-entry{gap:4px}
+.tx-modal.form-sheet .form-money-control{min-height:54px;padding:3px 12px}
+html body .tx-modal.form-sheet .form-money-control input{font-size:25px;min-height:44px;padding:5px 0}
+.tx-modal.form-sheet .tx-quick-row{display:grid;gap:3px;min-width:0}
+.tx-quick-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tx-quick-heading>span{font-size:11px;color:var(--muted);font-weight:650}
+.tx-quick-heading .account-text-button,.tx-modal .tx-date-head .account-text-button{min-height:27px;padding:3px 0;font-size:12px}
+.tx-modal.form-sheet .amount-chips{display:flex;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;
+  scrollbar-width:thin;gap:6px;padding:1px 1px 4px;max-width:100%}
+.tx-modal.form-sheet .amount-chips .chip{flex:0 0 auto;white-space:nowrap;min-height:35px;padding:6px 10px;font-size:12px}
+.tx-modal.form-sheet .amount-chips .recent-amount{border-style:dashed}
+.tx-modal.form-sheet .tx-main-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.tx-modal.form-sheet .field{gap:4px}
+html body .tx-modal.form-sheet :is(select:not(.visually-hidden),input:not(#txAmount),textarea){min-height:42px;padding-block:8px;font-size:13px}
+html body .tx-modal.form-sheet #txNote{min-height:46px;max-height:160px;resize:vertical;line-height:1.4}
+.tx-modal .tx-date-block{display:grid;gap:3px}
+.tx-modal.form-sheet .tx-date-head{margin:0!important;display:flex;align-items:center;justify-content:space-between}
+.tx-modal.form-sheet .tx-date-grid{grid-template-columns:1fr;gap:0}
+.tx-modal.form-sheet .form-date-grid{grid-template-columns:minmax(68px,.95fr) minmax(0,1.65fr) minmax(50px,.6fr);gap:6px}
+.tx-modal.form-sheet .form-date-grid label{font-size:10px}
+.tx-modal .tx-extra-toggle{display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--soft);color:var(--brand);
+  border-radius:11px;padding:8px 11px;text-align:left;font:inherit;font-size:12px;font-weight:700;min-height:41px}
+.tx-modal .tx-extra-toggle .ui-icon{width:16px;height:16px}
+.tx-modal .tx-extras{display:grid;gap:10px}
+.tx-modal .tx-extras[hidden]{display:none!important}
+.tx-modal.form-sheet #splitPanel[hidden]{display:none!important}
+@media(max-width:350px){
+  .tx-modal.form-sheet .sheet-form-body{padding:10px;gap:8px}
+  .tx-modal.form-sheet .tx-main-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .tx-modal.form-sheet .form-date-grid{grid-template-columns:minmax(65px,1fr) minmax(0,1.5fr) minmax(44px,.65fr)}
+}
+
+/* Insights: chart is the first card, no oversized cards above it.
+   Year-to-date totals use one compact, three-column surface below the chart. */
+main[data-current-page="compare"] .compare-chart-card{margin:0 0 12px;padding:13px;border:1px solid var(--line);border-radius:20px}
+main[data-current-page="compare"] .compare-chart-title h2{font-size:16px;font-weight:750;line-height:1.3;margin:0}
+main[data-current-page="compare"] .compare-chart-title{gap:8px;margin-bottom:5px}
+main[data-current-page="compare"] .compare-metric-tabs{display:flex;gap:4px}
+main[data-current-page="compare"] .compare-metric-tabs .tab{font-size:12px;padding:7px 9px;min-height:34px}
+main[data-current-page="compare"] .annual-chart{height:212px}
+main[data-current-page="compare"] .month-bars{height:160px}
+main[data-current-page="compare"] .chart-legend{gap:9px;margin:7px 0 0;font-size:12px}
+main[data-current-page="compare"] .chart-swipe-hint{width:auto;margin-left:auto;font-size:10px}
+main[data-current-page="compare"] .chart-summary{background:var(--soft);margin-top:9px;padding:10px}
+main[data-current-page="compare"] .chart-summary-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:7px}
+main[data-current-page="compare"] .chart-stat{padding:7px 5px;background:var(--card);border:1px solid var(--line)}
+main[data-current-page="compare"] .chart-stat strong{font-size:clamp(12px,3.3vw,14px);line-height:1.35}
+main[data-current-page="compare"] .view-month-entries{min-height:38px;margin-top:8px}
+main[data-current-page="compare"] .compare-ytd-card{padding:13px;border:1px solid var(--line);border-radius:18px}
+.compare-ytd-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.compare-ytd-head h2{font-size:15px;font-weight:750;margin:0}
+.compare-ytd-head small{font-size:11px;color:var(--muted)}
+.compare-ytd-card .compare-ytd{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.compare-ytd-card .compare-ytd>div{display:grid;gap:4px;min-width:0;padding:6px 5px 6px 0}
+.compare-ytd-card .compare-ytd>div+div{border-left:1px solid var(--line);padding-left:9px}
+.compare-ytd-card .compare-ytd span:not(.amount-number):not(.amount-unit){font-size:11px;color:var(--muted)}
+.compare-ytd-card .compare-ytd strong{font-size:clamp(13px,3.8vw,17px);font-weight:800;line-height:1.35;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.compare-ytd-card .amount-unit{font-size:.65em;margin-left:3px}
+@media(max-width:380px){
+  main[data-current-page="compare"] .compare-chart-card{padding:10px}
+  main[data-current-page="compare"] .compare-chart-title{flex-direction:column;align-items:stretch}
+  main[data-current-page="compare"] .compare-metric-tabs{width:100%;margin-left:0}
+  main[data-current-page="compare"] .compare-metric-tabs .tab{flex:1}
+  main[data-current-page="compare"] .chart-stat strong{font-size:12px}
+}

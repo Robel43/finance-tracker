@@ -570,10 +570,8 @@ html[data-theme] .app-shell>.nav{position:static;transform:none;margin:6px auto 
   #txSearch{font-size:14px}
 }
 
-/* Approved Midnight Violet: chart series are distinct from financial status colours. */
-html[data-theme=dark]{--chart-series-income:#75b9ff;--chart-series-expense:#ffb78b}
-html[data-theme=dark] :is(.bar.income,.dot.income,.vbar.income,.mini-trend-bars .income,.history-bar-wrap i,.breakdown-bar i.income,.mini-bar.income){background:var(--chart-series-income)}
-html[data-theme=dark] :is(.bar.expense,.dot.expense,.vbar.expense,.mini-trend-bars .expense,.history-bar-wrap i.negative,.breakdown-bar i.expense,.mini-bar.expense){background:var(--chart-series-expense)}
+/* Financial series share the approved semantic colors in both themes. */
+html[data-theme=dark]{--chart-series-income:var(--chart-income);--chart-series-expense:var(--chart-expense)}
 
 /* Approved Porcelain secondary accent; dark theme remains unchanged. */
 html:not([data-theme=dark]){--gold:#d98a16}
