@@ -6,10 +6,10 @@ const id = (p, n) => `${p}_${(1.79e12 + n).toString(36)}_x`;
 const date = (month, day, year = 2019) => ({ year, month, day });
 const tx = (n, d, amount = 10) => ({ id: id('tx', n), type: 'expense', amount, date: d, accountId: 'acc_a', categoryId: 'cat_a' });
 const backup = () => ({ backupVersion: 1, calendar: 'ethiopian', data: {
-  accounts: [{ id: 'acc_a' }, { id: 'acc_b' }], categories: [{ id: 'cat_a' }], settings: [{ id: 'prefs' }],
+  accounts: [{ id: 'acc_a', name:'Cash',type:'Cash',openingBalance:0 }, { id: 'acc_b', name:'Bank',type:'Checking',openingBalance:0 }], categories: [{ id: 'cat_a', name:'Food',type:'expense' }], settings: [{ id: 'prefs' }],
   transactions: [tx(1, date(4, 14))],
   transfers: [{ id: id('tr', 2), fromAccountId: 'acc_a', toAccountId: 'acc_b', amount: 5, date: date(13, 5) }],
-  loans: [{ id: id('loan', 3), accountId: 'acc_a', amount: 100, date: date(1, 1), repayments: [{ id: id('repay', 4), accountId: 'acc_b', amount: 40, date: date(2, 1) }] }]
+  loans: [{ id: id('loan', 3), accountId: 'acc_a', person:'Sample borrower', amount: 100, date: date(1, 1), repayments: [{ id: id('repay', 4), accountId: 'acc_b', amount: 40, date: date(2, 1) }] }]
 }});
 
 test('same-day, backdated and recently added ordering', () => {
@@ -157,3 +157,4 @@ test('transfer-funded savings guard protects destination and allows partial repa
  const after=structuredClone(d);after.transfers.push({fromAccountId:'b',toAccountId:'a',amount:1});assert.throws(()=>assertReservedFunds(d,after),/reserved savings/);
  const repair=structuredClone(after);repair.transactions.push({accountId:'b',type:'income',amount:1});assert.doesNotThrow(()=>assertReservedFunds(after,repair));
 });
+

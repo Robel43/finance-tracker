@@ -280,3 +280,7 @@ This candidate uses 60 entries per page after sorting and filtering. Use Previou
 If a goal, loan or other guarded record changed in another window, close the stale form, check the latest balance and retry only the missing operation. An explicit restore replaces the whole ledger. Close other tabs and export a separate JSON backup before restoring or updating. Keep the old backup for rollback. Version 6 exports cannot be imported into 1.1.0.
 
 Run the library checks with Node 24 using node --test tests/*.test.mjs. Build a separate test origin with python build-beta.py and python -m http.server 48720 --bind 127.0.0.1 -d dist. Never point a synthetic test at your regular ledger. Installed PWA, mobile keyboard, complete privacy and cross-engine acceptance remain outstanding.
+
+## Release acceptance
+
+See [RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md) for the Beta-only hardening record, acceptance checks and mandatory production gates.

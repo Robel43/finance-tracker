@@ -25,40 +25,112 @@ export const adjustmentTotal=(list,accountId,cutoff=Infinity)=>
   (list||[]).filter(a=>a.accountId===accountId && dateKey(a.date)<=cutoff).reduce((s,a)=>s+Number(a.amount),0);
 export const toCents=n=>Math.round(n*100)/100;
 
-// Returns a list of problems. An empty list means the backup is safe to restore.
+// Accept legacy numeric strings, but reject coercion from booleans, null,
+// objects, exponent payloads and values that cannot be represented in cents.
+export function validMoney(value,{min=-Infinity,max=Infinity}={}){
+  if(typeof value!== 'number' && (typeof value!=='string'||!/^[-+]?(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(value.trim())))return false;
+  const n=Number(value);
+  return Number.isFinite(n)&&Number.isSafeInteger(Math.round(n*100))&&Math.abs(n*100-Math.round(n*100))<1e-6&&n>=min&&n<=max;
+}
+const recordId=value=>typeof value==='string'&&/^[\w-]+$/.test(value)&&!Object.hasOwn(Object.prototype,value)&&value!=='prototype';
+const requiredText=value=>typeof value==='string'&&!!value.trim();
+const optionalText=value=>value===undefined||value===null||typeof value==='string';
+// Old backups may lack an emoji; allow ordinary Unicode symbols and reject markup/control characters.
+export const validIcon=value=>value===undefined||value===null||(typeof value==='string'&&value.length<=32&&!/[<>\u0000-\u001f\u007f]/u.test(value));
+const validDate=x=>x&&[x.year,x.month,x.day].every(Number.isInteger)&&x.year>=1900&&x.year<=2300&&x.month>=1&&x.month<=13&&x.day>=1&&x.day<=daysInEthMonth(x.year,x.month);
+
+// Returns a list of problems, without mutating the input. All supported backup
+// versions remain importable if their records satisfy the original ledger invariants.
 export function validateBackup(p){
   const errors=[], bad=m=>errors.push(m);
-  if(![1,2,3,4,5,6].includes(p?.backupVersion) || p.calendar!=='ethiopian' || !p.data || typeof p.data!=='object') return ['Not a BirrTrack backup.'];
+  if(![1,2,3,4,5,6].includes(p?.backupVersion)||p.calendar!=='ethiopian'||!p.data||typeof p.data!=='object'||Array.isArray(p.data))return ['Not a BirrTrack backup.'];
   const d=p.data, ids={};
-  Object.keys(d).forEach(k=>{ if(!STORES.includes(k)) bad(`Unsupported section "${k}".`); });
+  Object.keys(d).forEach(k=>{if(!STORES.includes(k))bad(`Unsupported section "${k}".`);});
   for(const s of STORES){
     ids[s]=new Set();
-    if(d[s]===undefined) continue;
-    if(!Array.isArray(d[s])) return [`"${s}" is not a list.`];
+    if(d[s]===undefined)continue;
+    if(!Array.isArray(d[s]))return [`"${s}" is not a list.`];
     for(const r of d[s]){
-      if(!r || typeof r.id!=='string' || !/^[\w-]+$/.test(r.id)) bad(`${s}: record with a missing or invalid id.`);
-      else if(ids[s].has(r.id)) bad(`${s}: duplicate id ${r.id}.`);
+      if(!r||typeof r!=='object'||Array.isArray(r)||!recordId(r.id))bad(`${s}: record with a missing or invalid id.`);
+      else if(ids[s].has(r.id))bad(`${s}: duplicate id ${r.id}.`);
       else ids[s].add(r.id);
     }
   }
-  if(errors.length) return errors;
-  if(!ids.accounts.size) bad('The backup has no accounts.');
-  const amount=(r,w)=>{ if(!(Number.isFinite(Number(r.amount)) && Number(r.amount)>0)) bad(`${w}: invalid amount.`); };
-  const date=(r,w)=>{ const x=r.date; if(!x || ![x.year,x.month,x.day].every(Number.isInteger) || x.month<1 || x.month>13 || x.day<1 || x.day>daysInEthMonth(x.year,x.month)) bad(`${w}: invalid Ethiopian date.`); };
-  const ref=(set,v,w)=>{ if(!ids[set].has(v)) bad(`${w}: refers to a missing record in ${set}.`); };
-  for(const t of d.transactions||[]){ const w=`Transaction ${t.id}`; amount(t,w); date(t,w); ref('accounts',t.accountId,w); ref('categories',t.categoryId,w); if(!['income','expense'].includes(t.type)) bad(`${w}: invalid type.`); }
-  for(const c of d.categories||[]){if(c.parentId){const parent=d.categories.find(x=>x.id===c.parentId);if(!parent||parent.type!==c.type||categoryMatches(c.parentId,c.id,d.categories))bad(`Category ${c.id}: invalid parent.`);}}
-  for(const t of d.transactions||[]){try{validateSplit(t,d.categories||[]);}catch(e){bad(`Transaction ${t.id}: ${e.message}`);}if(t.tags!==undefined&&(!Array.isArray(t.tags)||t.tags.some(x=>typeof x!=='string'||!x.trim())))bad(`Transaction ${t.id}: invalid tags.`);}
-  for(const t of d.transfers||[]){ const w=`Transfer ${t.id}`; amount(t,w); date(t,w); ref('accounts',t.fromAccountId,w); ref('accounts',t.toAccountId,w); }
-  for(const l of d.loans||[]){
-    const w=`Loan ${l.id}`; amount(l,w); date(l,w); ref('accounts',l.accountId,w);
-    if(l.repayments!==undefined && !Array.isArray(l.repayments)){ bad(`${w}: invalid repayments.`); continue; }
-    for(const r of l.repayments||[]){ const rw=`${w} repayment`; if(!r){ bad(`${rw}: empty.`); continue; } amount(r,rw); date(r,rw); ref('accounts',r.accountId,rw); }
+  if(errors.length)return errors;
+  if(!ids.accounts.size)bad('The backup has no accounts.');
+  const amount=(r,w)=>{if(!validMoney(r.amount,{min:.01}))bad(`${w}: invalid amount.`);};
+  const date=(r,w)=>{if(!validDate(r.date))bad(`${w}: invalid Ethiopian date.`);};
+  const ref=(set,v,w)=>{if(!ids[set].has(v))bad(`${w}: refers to a missing record in ${set}.`);};
+  const categoryMap=new Map((d.categories||[]).map(c=>[c.id,c]));
+  const typeMatches=(r,w)=>{if(!['income','expense'].includes(r.type))bad(`${w}: invalid type.`);const c=categoryMap.get(r.categoryId);if(c&&c.type!==r.type)bad(`${w}: category type does not match.`);};
+  const note=(r,w)=>{if(!optionalText(r.note))bad(`${w}: invalid note.`);};
+  for(const a of d.accounts||[]){
+    const w=`Account ${a.id}`;
+    if(!requiredText(a.name))bad(`${w}: missing name.`);
+    if(a.type!==undefined&&!['Checking','Savings','Wallet','Cash','Other'].includes(a.type))bad(`${w}: invalid account type.`);
+    if(a.openingBalance!==undefined&&!validMoney(a.openingBalance))bad(`${w}: invalid opening balance.`);
+    if(!validIcon(a.emoji))bad(`${w}: invalid icon.`);
   }
-  for(const a of d.adjustments||[]){ const w=`Adjustment ${a.id}`; date(a,w); ref('accounts',a.accountId,w); if(![a.amount,a.actual,a.calculated].every(Number.isFinite)) bad(`${w}: invalid amount.`); }
-  for(const g of d.settings||[]) if(g.id.startsWith('goal_')){try{validateGoal(g);for(const m of g.movements)if(m.accountId){ref('accounts',m.accountId,`Goal ${g.id}`);if(p.backupVersion<4)bad('Linked savings require backup version 4.');if(m.mode){if(p.backupVersion<6)bad('Savings modes require backup version 6.');if(m.mode==='transfer')ref('accounts',m.savingsAccountId,`Goal ${g.id}`);}}}catch(e){bad(`Goal ${g.id}: ${e.message}`);}}
-  for(const r of d.settings||[])if(r.id.startsWith('rec_')){try{validateRecurring(r,d.accounts||[],d.categories||[]);if(p.backupVersion<5)bad('Recurring schedules require backup version 5.');}catch(e){bad(`Schedule ${r.id}: ${e.message}`);}}
+  for(const c of d.categories||[]){
+    const w=`Category ${c.id}`;
+    if(!requiredText(c.name)||!['income','expense'].includes(c.type)||!optionalText(c.group))bad(`${w}: invalid category.`);
+    if(!validIcon(c.emoji))bad(`${w}: invalid icon.`);
+    if(c.parentId){const parent=categoryMap.get(c.parentId);if(!parent||parent.type!==c.type||categoryMatches(c.parentId,c.id,d.categories))bad(`${w}: invalid parent.`);}
+  }
+  for(const t of d.transactions||[]){
+    const w=`Transaction ${t.id}`;amount(t,w);date(t,w);ref('accounts',t.accountId,w);ref('categories',t.categoryId,w);typeMatches(t,w);note(t,w);
+    try{validateSplit(t,d.categories||[]);}catch(e){bad(`${w}: ${e.message}`);}
+    if(t.tags!==undefined&&(!Array.isArray(t.tags)||t.tags.some(x=>!requiredText(x))))bad(`${w}: invalid tags.`);
+  }
+  for(const t of d.transfers||[]){
+    const w=`Transfer ${t.id}`;amount(t,w);date(t,w);ref('accounts',t.fromAccountId,w);ref('accounts',t.toAccountId,w);note(t,w);
+    if(t.fromAccountId===t.toAccountId)bad(`${w}: choose different accounts.`);
+  }
+  const repaymentIds=new Set();
+  for(const l of d.loans||[]){
+    const w=`Loan ${l.id}`;amount(l,w);date(l,w);ref('accounts',l.accountId,w);note(l,w);
+    if(!requiredText(l.person))bad(`${w}: missing person.`);
+    if(l.repayments!==undefined&&!Array.isArray(l.repayments)){bad(`${w}: invalid repayments.`);continue;}
+    let repaid=0;
+    for(const r of l.repayments||[]){
+      if(!r||typeof r!=='object'||!recordId(r.id)){bad(`${w}: invalid repayment record.`);continue;}
+      const rw=`${w} repayment ${r.id}`;if(repaymentIds.has(r.id))bad(`${rw}: duplicate repayment id.`);repaymentIds.add(r.id);amount(r,rw);date(r,rw);ref('accounts',r.accountId,rw);note(r,rw);
+      if(validMoney(r.amount,{min:.01}))repaid+=Math.round(Number(r.amount)*100);
+    }
+    if(validMoney(l.amount,{min:.01})&&repaid>Math.round(Number(l.amount)*100))bad(`${w}: repayments exceed principal.`);
+  }
+  for(const a of d.adjustments||[]){
+    const w=`Adjustment ${a.id}`;date(a,w);ref('accounts',a.accountId,w);note(a,w);
+    if(![a.amount,a.actual,a.calculated].every(v=>typeof v==='number'&&validMoney(v))||toCents(a.actual-a.calculated)!==a.amount)bad(`${w}: invalid reconciliation difference.`);
+  }
+  for(const t of d.templates||[]){
+    const w=`Template ${t.id}`;ref('accounts',t.accountId,w);ref('categories',t.categoryId,w);typeMatches(t,w);note(t,w);
+    if(!requiredText(t.label)|| (t.amount!==null&&t.amount!==undefined&&!validMoney(t.amount,{min:0})))bad(`${w}: invalid template.`);
+  }
+  for(const g of d.settings||[]){
+    if(g.id.startsWith('goal_')){try{validateGoal(g);for(const m of g.movements)if(m.accountId){ref('accounts',m.accountId,`Goal ${g.id}`);if(p.backupVersion<4)bad('Linked savings require backup version 4.');if(m.mode){if(p.backupVersion<6)bad('Savings modes require backup version 6.');if(m.mode==='transfer')ref('accounts',m.savingsAccountId,`Goal ${g.id}`);}}}catch(e){bad(`Goal ${g.id}: ${e.message}`);}}
+    else if(g.id.startsWith('rec_')){try{validateRecurring(g,d.accounts||[],d.categories||[]);if(g.paused!==undefined&&typeof g.paused!=='boolean')throw Error('Invalid paused state.');if(p.backupVersion<5)bad('Recurring schedules require backup version 5.');}catch(e){bad(`Schedule ${g.id}: ${e.message}`);}}
+    else if(g.id.startsWith('budget_')){
+      const match=/^budget_(\d{4})_(\d{1,2})$/.exec(g.id);
+      if(!match||+match[1]<1900||+match[1]>2300||+match[2]<1||+match[2]>12|| (g.total!=null&&!validMoney(g.total,{min:0})) || !g.limits||typeof g.limits!=='object'||Array.isArray(g.limits)||Object.entries(g.limits).some(([key,value])=>!recordId(key)||!validMoney(value,{min:0})))bad(`Budget ${g.id}: invalid limits or period.`);
+      // A deleted category may have a historical limit. Retain it instead of
+      // silently dropping historical budgets.
+    }
+    else if(g.id==='prefs' && g.lastCategoryId!=null&&(typeof g.lastCategoryId!=='object'||Array.isArray(g.lastCategoryId)))bad('Preferences: invalid last category.');
+  }
   return errors;
+}
+
+// Keep legacy data readable and repairable, but never introduce a new ledger
+// inconsistency through an ordinary write. Restore/merge always require a valid backup.
+export function assertLedgerChange(before,after){
+  const problems=d=>validateBackup({backupVersion:6,calendar:'ethiopian',data:d});
+  const old=new Map();for(const error of problems(before))old.set(error,(old.get(error)||0)+1);
+  for(const error of problems(after)){const count=old.get(error)||0;if(!count)throw Error(error);old.set(error,count-1);}
+}
+export function assertSameLedger(expected,current){
+  const ordered=d=>Object.fromEntries(STORES.map(k=>[k,[...(d[k]||[])].sort((a,b)=>a.id.localeCompare(b.id))]));
+  if(JSON.stringify(ordered(expected))!==JSON.stringify(ordered(current)))throw Error('Records changed in another window. Nothing was replaced. Review the latest ledger and try again.');
 }
 
 // Same type, amount, category, account and date as an existing transaction.
@@ -79,7 +151,7 @@ export function validateSplit(t,categories){
   if(!Array.isArray(t.splits)||t.splits.length<2)throw Error('Use at least two split allocations.');
   const seen=new Set(); let cents=0,linked=0;
   for(const s of t.splits){
-    if(!s||seen.has(s.categoryId)||!categories.some(c=>c.id===s.categoryId&&c.type===t.type)||!Number.isFinite(s.amount)||s.amount<=0||Math.abs(s.amount*100-Math.round(s.amount*100))>1e-6)throw Error('Use distinct matching categories and positive amounts with at most two decimals.');
+    if(!s||seen.has(s.categoryId)||!categories.some(c=>c.id===s.categoryId&&c.type===t.type)||!validMoney(s.amount,{min:.01})||typeof s.amount!=='number')throw Error('Use distinct matching categories and positive amounts with at most two decimals.');
     seen.add(s.categoryId); cents+=Math.round(s.amount*100);
   }
   if(cents!==Math.round(Number(t.amount)*100)||t.categoryId!==t.splits[0].categoryId)throw Error('Split amounts must equal the transaction total; first allocation is the primary category.');
@@ -139,7 +211,7 @@ export function recurringDate(s,n){
 export const recurringId=(s,n)=>`tx_${s.id}_${n}`;
 export function validateRecurring(s,accounts,categories){
   const d=s.start;
-  if(!s.name?.trim()||!['weekly','monthly','quarterly','annually'].includes(s.frequency)||!['income','expense'].includes(s.type)||!Number.isFinite(s.amount)||s.amount<=0||Math.abs(s.amount*100-Math.round(s.amount*100))>1e-6||!d||![d.year,d.month,d.day].every(Number.isInteger)||d.year<1900||d.year>2300||d.month<1||d.month>13||d.day<1||d.day>daysInEthMonth(d.year,d.month)||!accounts.some(a=>a.id===s.accountId)||!categories.some(c=>c.id===s.categoryId&&c.type===s.type)||!Array.isArray(s.skipped)||s.skipped.some(n=>!Number.isInteger(n)||n<0||n>=25000)||new Set(s.skipped).size!==s.skipped.length)throw Error('Invalid recurring schedule.');
+  if(!requiredText(s.name)||!['weekly','monthly','quarterly','annually'].includes(s.frequency)||!['income','expense'].includes(s.type)||!validMoney(s.amount,{min:.01})||typeof s.amount!=='number'||!d||![d.year,d.month,d.day].every(Number.isInteger)||d.year<1900||d.year>2300||d.month<1||d.month>13||d.day<1||d.day>daysInEthMonth(d.year,d.month)||!accounts.some(a=>a.id===s.accountId)||!categories.some(c=>c.id===s.categoryId&&c.type===s.type)||!Array.isArray(s.skipped)||s.skipped.some(n=>!Number.isInteger(n)||n<0||n>=25000)||new Set(s.skipped).size!==s.skipped.length)throw Error('Invalid recurring schedule.');
 }
 export function nextRecurring(s,transactions){
   const ids=new Set(transactions.map(t=>t.id)), skipped=new Set(s.skipped);

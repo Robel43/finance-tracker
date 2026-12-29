@@ -1,0 +1,35 @@
+# BirrTrack 2.0 — release candidate hardening and acceptance
+
+Scope: `release/phase-0` / Cloudflare Beta only. The GitHub Pages production branch `main` (1.1.0) must not be moved as part of this work. No personal ledger is used in testing.
+
+## Phase 1 — implemented in UI.17
+
+- Validate backup versions 1–6, including record types, Ethiopian dates, monetary precision, references, duplicates, splits, loans/repayments, reconciliation, budgets, templates, recurring plans and goals. Reject new inconsistencies inside the original IndexedDB read/write transaction. Existing malformed records are not silently modified.
+- Compare the full ledger atomically before restoring, merging or clearing data. Keep independent recovery snapshots before replacement; reject concurrent edits rather than losing them. Reconciliation and recurring posting also compare the ledger seen by the user.
+- Preserve the existing balance-hiding defaults and extend masking to monetary form inputs and comparison bars. Private amounts can be temporarily revealed within a form. This is shoulder-surfing protection, not encryption or application authentication; trusted browser/device access is still required.
+- Escape user-configured icons and reject unsafe icon markup. Use an explicit startup error/retry screen instead of silently resetting.
+- Keep both approved theme stylesheets, the font, the 1,350 ms Option B account motion, sheet/pop-up and page layouts unchanged. Advance asset cache revision to UI.17. Retain UTF-8 BOM in CSV.
+
+## Phase 2 — evidence and gates
+
+Local command `node --test tests/*.test.mjs`: 62/62 passed (26 new cases). `python3 build-beta.py`: successful. Covers source/render regression, cent precision, financial arithmetic, validation, stale writes, merge, reserve protection, date boundaries, CSV bytes, every page with populated synthetic data in both themes, privacy and build/service-worker asset integrity.
+
+A separate `tests/browser-acceptance.mjs` runs only against a disposable localhost origin. It uses real IndexedDB and the production v2 database layout; tests clean install, upgrade, both themes, card selection, navigation and breakdowns, private monetary input, saved data, CSV download, restore/merge rejection, snapshot recovery, and offline reload/write. The local execution machine has no supported browser engine binary; browser acceptance is **not yet signed off**. Run it on a machine with Playwright (Chromium, WebKit, Firefox):
+```sh
+python3 build-beta.py
+npm install --no-save --no-package-lock playwright@1.56.1
+npx playwright install --with-deps chromium firefox webkit
+BROWSER=chromium node tests/browser-acceptance.mjs
+BROWSER=firefox DESKTOP=1 node tests/browser-acceptance.mjs
+BROWSER=webkit node tests/browser-acceptance.mjs
+```
+
+Remaining release gates (all required, not claims of completion):
+- All three real-browser runs green, with no data loss, unhandled browser errors or visual regressions.
+- Real Android Chrome (normal, installed PWA, offline, update from earlier cached Beta); real iOS Safari (if supported), including long text, both themes, keyboard/form behavior and slow card motion.
+- Representative restore/merge from an independently exported production backup (test a copy in isolated Beta; never overwrite the only copy); verify every account and month total, loan principal/repayment, split, savings location, budgets, recurring history and Amharic CSV in actual Excel.
+- Manual accessibility/touch checks including reduced motion, keyboard focus, narrow screen, long account/category names; check layout at text zoom.
+- Check production backup procedure, release notes, deploy configuration, and a forward-compatible rollback candidate. Production 1.1.0 uses IndexedDB schema 2; the candidate upgrades to schema 3. Do not blindly roll back to 1.1.0 after a schema migration. An old version cannot reliably open the upgraded DB. Export and retain an independent pre-upgrade JSON backup and rehearse recovery using a disposable copy (never erase the only data).
+- Final release approval after all blocking issues are resolved. Do not deploy or merge to production from this acceptance workflow.
+
+Beta and production are separate browser origins. Export/import is required to transfer data between them; a Beta install does not migrate actual production data automatically. Browser/site storage can be cleared by the browser or user. Keep regular independent backups.
