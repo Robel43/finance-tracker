@@ -1,6 +1,6 @@
-const CACHE = 'birrtrack-2.0.0-preview.5-ui.18';
+const CACHE = 'birrtrack-2.0.0-preview.5-ui.19';
 const ASSETS = [
-  './', './index.html', './styles.css?v=preview.5-ui.18', './interaction-ui.css?v=preview.5-ui.18', './PlusJakartaSans.ttf', './OFL.txt', './app.js?v=preview.5-ui.18', './lib.js?v=preview.5-ui.18', './manifest.webmanifest',
+  './', './index.html', './styles.css?v=preview.5-ui.19', './interaction-ui.css?v=preview.5-ui.19', './PlusJakartaSans.ttf', './OFL.txt', './app.js?v=preview.5-ui.19', './lib.js?v=preview.5-ui.19', './manifest.webmanifest',
   './icons/birrtrack-192-v2.png', './icons/birrtrack-512-v2.png'
 ];
 
@@ -9,7 +9,7 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     const responses = await Promise.all(ASSETS.map(async u => {
-      const request = new Request(u, { cache: 'reload' });
+      const request = new Request(new URL(u, self.registration.scope).href, { cache: 'reload' });
       const response = await fetch(request);
       if (!response.ok) throw new Error('Missing app asset: ' + u);
       const mime = response.headers.get('content-type') || '';
@@ -39,7 +39,7 @@ self.addEventListener('fetch', event => {
   event.respondWith(caches.open(CACHE).then(async cache => {
     const cached = await cache.match(event.request);
     if (cached) return cached;
-    if (event.request.mode === 'navigate') return fetch(event.request).catch(() => cache.match('./index.html'));
+    if (event.request.mode === 'navigate') return fetch(event.request).catch(() => cache.match(new URL('./index.html',self.registration.scope).href));
     return fetch(event.request);
   }));
 });

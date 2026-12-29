@@ -8,9 +8,20 @@ import {resolve,extname,sep} from 'node:path';
 import {STORES,validateBackup} from '../lib.js';
 const root=resolve('dist');
 const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.ttf':'font/ttf','.png':'image/png','.webmanifest':'application/manifest+json','.txt':'text/plain'};
+let unreachable=false;
 const server=createServer(async(req,res)=>{
+  if(unreachable){req.socket.destroy();return;}
   const pathname=new URL(req.url,'http://localhost').pathname;
   if(pathname==='/qa-seed.html'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('<!doctype html><title>Disposable synthetic test database</title>');}
+  if(pathname==='/qa-old-sw.js'){
+    res.writeHead(200,{'Content-Type':'application/javascript','Cache-Control':'no-store'});
+    return res.end(`self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));
+      self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+      self.addEventListener('fetch',e=>{
+        if(['/app.js','/lib.js'].includes(new URL(e.request.url).pathname))
+          e.respondWith(Promise.resolve(new Response('export const stale = true',{headers:{'Content-Type':'application/javascript'}})));
+      });`);
+  }
   const file=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));
   if(!file.startsWith(root+sep)){res.writeHead(403);return res.end();}
   try{const content=await readFile(file);res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream','Cache-Control':'no-store'});res.end(content);}catch{res.writeHead(404);res.end();}
@@ -56,6 +67,7 @@ try{
   // Separate context: exact v2 store layout from production 1.1.0.
   const legacyContext=await browser.newContext({viewport,hasTouch:!process.env.DESKTOP,acceptDownloads:true,locale:'en-US',timezoneId:'Africa/Addis_Ababa'});
   const p=await legacyContext.newPage();p.setDefaultTimeout(20000);p.on('pageerror',e=>errors.push(e.message));
+  p.on('console',msg=>{if(msg.type()==='warning'||msg.type()==='error')console.log(chosen+' browser '+msg.type()+': '+msg.text());});
   const tap=s=>p.locator(s).click(),visible=s=>p.locator(s).waitFor({state:'visible'});
   const go=async name=>{await tap('.nav [data-page="'+name+'"]');await visible('main[data-current-page="'+name+'"]');};
   const sub=async name=>{await go('more');await tap('main [data-page="'+name+'"]');await visible('main[data-current-page="'+name+'"]');};
@@ -68,8 +80,16 @@ try{
     r.onupgradeneeded=()=>{for(const k of Object.keys(data)){const s=r.result.createObjectStore(k,{keyPath:'id'});for(const row of data[k])s.put(row);}};
     r.onsuccess=()=>{r.result.close();resolve();};r.onerror=()=>reject(r.error);
   }),legacy);
+  // A previous worker/CDN can ignore query strings for app/lib. New physical files bypass it.
+  await p.evaluate(async()=>{await navigator.serviceWorker.register('/qa-old-sw.js');await navigator.serviceWorker.ready;});
+  await p.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/qa-old-sw.js'));
   await p.goto(origin);await visible('main[data-current-page="dashboard"]');
   assertLedger(await ledger(),legacy);
+  await p.getByRole('button',{name:'Update now',exact:true}).click({timeout:30000});
+  await p.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js'),{}, {timeout:30000});
+  await visible('main[data-current-page="dashboard"]');
+  assertLedger(await ledger(),legacy);
+  console.log(chosen+': startup with a stale worker and safe worker upgrade pass');
   console.log(chosen+': clean startup and v2→v3 data migration pass');
   // Read-only navigation, real CSS/layout, rendered breakdowns and account selection in both themes.
   for(const theme of ['light','dark']){
@@ -107,12 +127,20 @@ try{
   const conflict=structuredClone(saved);conflict.transactions[0].note='CONFLICT';
   await upload('mergeBackupFile',conflict);await visible('dialog.app-dialog');await p.getByRole('button',{name:'OK',exact:true}).click();assertLedger(await ledger(),saved);
   await upload('importFile',legacy);await visible('[data-action="confirmImport"]');await tap('[data-action="confirmImport"]');await p.locator('.backup-preview').waitFor({state:'detached'});assertLedger(await ledger(),legacy);
-  await tap('[data-restore-snapshot]');await visible('dialog.app-dialog');await p.getByRole('button',{name:'Restore',exact:true}).last().click();await p.locator('dialog.app-dialog').waitFor({state:'detached'});await p.waitForFunction(async()=>new Promise(resolve=>{const r=indexedDB.open('birrtrack-db');r.onsuccess=()=>{const db=r.result,q=db.transaction('transactions').objectStore('transactions').count();q.onsuccess=()=>{db.close();resolve(q.result===3);};};}));assertLedger(await ledger(),saved);
-  console.log(chosen+': validation, save, CSV bytes, rejected restore/merge, good restore and recovery pass');
-  // The worker must control this same origin before offline reload.
-  await p.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:30000});
-  await legacyContext.setOffline(true);
-  await p.reload();await visible('main[data-current-page="dashboard"]');assertLedger(await ledger(),saved);
+  await p.locator('.snapshot-row').filter({hasText:'Before restoring a file'}).locator('[data-restore-snapshot]').click();await visible('dialog.app-dialog');await p.getByRole('button',{name:'Restore',exact:true}).last().click();
+  await p.getByText('Snapshot restored',{exact:true}).waitFor({state:'visible'});assertLedger(await ledger(),saved);
+  const incoming=structuredClone(saved);
+  incoming.transactions.push({id:'merged1',type:'expense',accountId:'bank',categoryId:'food',amount:5,date,note:'Merge QA'});
+  await upload('mergeBackupFile',incoming);await visible('dialog.app-dialog');await p.getByRole('button',{name:'Merge',exact:true}).last().click();
+  await p.getByText('Backup merged',{exact:true}).waitFor({state:'visible'});assertLedger(await ledger(),incoming);
+  saved=incoming;
+  console.log(chosen+': validation, save, CSV bytes, rejected restore/merge, good restore, recovery and non-conflicting merge pass');
+  // The worker must control the same origin before all server traffic is cut.
+  // A connection reset tests the actual network-failure path in every engine,
+  // without relying on WebKit's automation-only offline toggle.
+  await p.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js'),{},{timeout:30000});
+  unreachable=true;
+  await p.goto(origin+'/?qa-offline=1',{waitUntil:'domcontentloaded'});await visible('main[data-current-page="dashboard"]');assertLedger(await ledger(),saved);
   await go('transactions');await tap('#entryHeading [data-action="addTx"]');await visible('#txForm');
   await p.locator('#txAmount').fill('13.45');await p.locator('#txCategory').selectOption('food');await p.locator('#txAccount').selectOption('bank');await p.locator('#txNote').fill('Offline QA');await tap('#txForm button[type="submit"]');await p.locator('#txForm').waitFor({state:'detached'});
   await p.reload();await visible('main[data-current-page="dashboard"]');assert.equal((await ledger()).transactions.find(x=>x.note==='Offline QA').amount,13.45);

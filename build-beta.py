@@ -11,7 +11,26 @@ for i in m['icons']: i['src'] = i['src'].replace('/finance-tracker/', './')
 (out/'manifest.webmanifest').write_text(json.dumps(m, indent=2))
 h = (out/'index.html').read_text().replace('<html lang="en">', '<html lang="en" data-channel="beta">')
 h = h.replace('<title>BirrTrack</title>', '<title>BirrTrack Beta</title>').replace('content="BirrTrack"', 'content="BirrTrack Beta"')
+# Query-string cache busting alone is not enough when a CDN ignores query
+# parameters or serves an old response. Publish a physically new filename
+# for every revisioned asset and keep matching module references together.
+rev = re.search(r'app\.js\?v=([A-Za-z0-9.-]+)"', h).group(1)
+renames = {f'{base}.{ext}?v={rev}':f'{base}.{rev}.{ext}' for base,ext in [
+    ('app','js'),('lib','js'),('styles','css'),('interaction-ui','css')]}
+sw_text = (out/'sw.js').read_text()
+app_text = (out/'app.js').read_text()
+for old,new in renames.items():
+    h=h.replace(old,new)
+    sw_text=sw_text.replace(old,new)
+    app_text=app_text.replace(old,new)
+    if old.startswith('app.'):
+        continue
+    shutil.copy(out/old.split('?')[0],out/new)
+(out/renames[f'app.js?v={rev}']).write_text(app_text)
+(out/'sw.js').write_text(sw_text)
 (out/'index.html').write_text(h)
+# Do not make the HTML shell or update worker immutable.
+(out/'_headers').write_text('/\n  Cache-Control: no-cache\n/index.html\n  Cache-Control: no-cache\n/sw.js\n  Cache-Control: no-cache\n/app.js\n  Cache-Control: no-cache\n/lib.js\n  Cache-Control: no-cache\n' + ''.join('/'+name+'\n  Cache-Control: public, max-age=31536000, immutable\n' for name in renames.values()))
 
 # A missing asset on Pages can return index.html with HTTP 200. Check the
 # actual output directory rather than relying on that response status.
@@ -35,11 +54,11 @@ if not assets:
 offline = re.findall(r"'([^']+)'", assets.group(1))
 # Static imports must use the same revision as the app entry point. Otherwise
 # an earlier service worker can serve a cached library with missing exports.
-app_source = (out/'app.js').read_text()
+app_source = (out/renames[f'app.js?v={rev}']).read_text()
 imports = re.findall(r"""from\s+['"](\./[^'"]+\.js(?:\?[^'"]*)?)['"]""", app_source)
-app_ref = next(ref for ref in links.paths if urlsplit(ref).path == 'app.js')
+app_ref = next(ref for ref in links.paths if urlsplit(ref).path == renames[f'app.js?v={rev}'])
 for ref in imports:
-    if not urlsplit(ref).query or urlsplit(ref).query != urlsplit(app_ref).query or ref not in offline:
+    if ref != './'+renames[f'lib.js?v={rev}'] or ref not in offline:
         raise RuntimeError(f'Unversioned or uncached shared module: {ref}')
 if not imports:
     raise RuntimeError('Could not validate static app imports')

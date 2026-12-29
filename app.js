@@ -1,7 +1,7 @@
-import {assertUnchanged, csvCell, assertLedgerChange, assertSameLedger, validMoney} from './lib.js?v=preview.5-ui.18';
-import { assertReservedFunds, STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents, findDuplicate, budgetSummary, allocations, validateSplit, categoryPath, categoryMatches, categoryRollup, groupConversion, validateGoal, goalProgress, SAVINGS_CATEGORY, savingsEntries, savingsAccountDelta, fundedSavings, reservedSavings, recurringDate, recurringId, validateRecurring, nextRecurring, mergeBackupData } from './lib.js?v=preview.5-ui.18';
+import {assertUnchanged, csvCell, assertLedgerChange, assertSameLedger, validMoney} from './lib.js?v=preview.5-ui.19';
+import { assertReservedFunds, STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents, findDuplicate, budgetSummary, allocations, validateSplit, categoryPath, categoryMatches, categoryRollup, groupConversion, validateGoal, goalProgress, SAVINGS_CATEGORY, savingsEntries, savingsAccountDelta, fundedSavings, reservedSavings, recurringDate, recurringId, validateRecurring, nextRecurring, mergeBackupData } from './lib.js?v=preview.5-ui.19';
 const APP_VERSION = '2.0.0-preview.5';
-const UI_REVISION = 'UI.18';
+const UI_REVISION = 'UI.19';
 const IS_BETA = document.documentElement.dataset.channel === 'beta';
 const MONTHS = ['መስከረም','ጥቅምት','ኅዳር','ታኅሣሥ','ጥር','የካቲት','መጋቢት','ሚያዝያ','ግንቦት','ሰኔ','ሐምሌ','ነሐሴ','ጳጉሜ'];
 const MONTHS_EN = ['Meskerem','Tikimt','Hidar','Tahsas','Tir','Yekatit','Megabit','Miazia','Ginbot','Sene','Hamle','Nehase','Pagumen'];
@@ -1418,10 +1418,12 @@ async function watchForUpdates(){
   try{
     const reg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
     const check=w=>{ if(w?.state==='installed' && navigator.serviceWorker.controller) showUpdate(w); };
+    const observe=w=>{if(!w)return;check(w);w.addEventListener('statechange',()=>{check(w);if(w.state==='redundant')console.warn('BirrTrack offline update could not finish installing.');});};
     check(reg.waiting);
-    reg.addEventListener('updatefound',()=>{const w=reg.installing;w?.addEventListener('statechange',()=>check(w));});
+    observe(reg.installing);
+    reg.addEventListener('updatefound',()=>observe(reg.installing));
     document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') reg.update().catch(()=>{}); });
-  }catch{}
+  }catch(err){console.warn('BirrTrack offline worker could not register.',err);}
 }
 async function init(){
   applyTheme(currentTheme(),false);

@@ -15,8 +15,16 @@ test('Beta deployment really contains every versioned stylesheet and module', ()
     execFileSync('python3', ['build-beta.py'], {cwd:dir});
     const html = readFileSync(join(dir,'dist/index.html'),'utf8');
     const css = readFileSync(join(dir,'dist/interaction-ui.css'),'utf8');
-    assert.match(html,/href="interaction-ui\.css\?v=preview\.5-ui\.\d+"/);
+    assert.match(html,/href="interaction-ui\.preview\.5-ui\.\d+\.css"/);
     assert.equal(css,readFileSync('interaction-ui.css','utf8'));
+    const rev=html.match(/src="app\.(preview\.5-ui\.\d+)\.js"/)[1];
+    const deployedApp=readFileSync(join(dir,'dist','app.'+rev+'.js'),'utf8');
+    const worker=readFileSync(join(dir,'dist','sw.js'),'utf8');
+    assert.match(deployedApp,new RegExp('from \'\\./lib\\.'+rev.replaceAll('.','\\.')+'\\.js\''));
+    assert.ok(worker.includes('./lib.'+rev+'.js'));
+    assert.equal(readFileSync(join(dir,'dist','lib.'+rev+'.js'),'utf8'),readFileSync('lib.js','utf8'));
+    assert.equal(readFileSync(join(dir,'dist','interaction-ui.'+rev+'.css'),'utf8'),css);
+    assert.match(readFileSync(join(dir,'dist','_headers'),'utf8'),/sw\.js\s+Cache-Control: no-cache/);
     assert.match(css,/\.modal\.flow-sheet\s*\{[^}]*display:flex/);
     assert.match(css,/\.flow-category-row\s*\{[^}]*display:grid/);
     assert.match(css,/\.flow-sheet-header\s*\{[^}]*display:flex/);
@@ -28,7 +36,8 @@ test('service worker must refuse a stylesheet accidentally served as HTML', asyn
   const puts = [];
   let badCss = true;
   vm.runInNewContext(readFileSync('sw.js','utf8'),{
-    self:{addEventListener:(name,fn)=>{handlers[name]=fn}},
+    self:{registration:{scope:'https://example.test/'},addEventListener:(name,fn)=>{handlers[name]=fn}},
+    URL,
     caches:{open:async()=>({put:async(req)=>{puts.push(req.url)}})},
     Request:class {constructor(url){this.url=url}},
     fetch:async req=>({ok:true,headers:{get:()=>req.url.includes('interaction-ui.css')&&badCss?'text/html':req.url.includes('.css')?'text/css':req.url.includes('.js')?'application/javascript':'text/html'}})

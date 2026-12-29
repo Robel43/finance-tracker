@@ -2,13 +2,13 @@
 
 Scope: `release/phase-0` / Cloudflare Beta only. The GitHub Pages production branch `main` (1.1.0) must not be moved as part of this work. No personal ledger is used in testing.
 
-## Phase 1 — implemented in UI.18
+## Phase 1 — implemented in UI.19
 
 - Validate backup versions 1–6, including record types, Ethiopian dates, monetary precision, references, duplicates, splits, loans/repayments, reconciliation, budgets, templates, recurring plans and goals. Reject new inconsistencies inside the original IndexedDB read/write transaction. Existing malformed records are not silently modified.
 - Compare the full ledger atomically before restoring, merging or clearing data. Keep independent recovery snapshots before replacement; reject concurrent edits rather than losing them. Reconciliation and recurring posting also compare the ledger seen by the user.
 - Preserve the existing balance-hiding defaults and extend masking to monetary form inputs and comparison bars. Private amounts can be temporarily revealed within a form. This is shoulder-surfing protection, not encryption or application authentication; trusted browser/device access is still required.
 - Escape user-configured icons and reject unsafe icon markup. Use an explicit startup error/retry screen instead of silently resetting.
-- Keep both approved theme stylesheets, the font, the 1,350 ms Option B account motion, sheet/pop-up and page layouts unchanged. Advance asset cache revision to UI.18 and cache-bust both app modules. UI.17 live testing exposed an old-worker/new-library mismatch; UI.18 addresses it with coordinated module URLs and a startup retry fallback. Retain UTF-8 BOM in CSV.
+- Keep both approved theme stylesheets, the font, the 1,350 ms Option B account motion, sheet/pop-up and page layouts unchanged. Advance asset cache revision to UI.19 and cache-bust both app modules. UI.17 live testing exposed an old-worker/new-library mismatch; UI.18 added coordinated module URLs and a startup retry fallback, but live hosting still served stale query-string responses. UI.19 emits uniquely named physical modules and stylesheets plus shell/update cache headers. Retain UTF-8 BOM in CSV.
 
 ## Phase 2 — evidence and gates
 
