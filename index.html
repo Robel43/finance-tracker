@@ -23,12 +23,23 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/birrtrack-192-v2.png" />
   <link rel="apple-touch-icon" href="./icons/birrtrack-192-v2.png" />
-  <link rel="stylesheet" href="styles.css?v=preview.5-ui.17" />
-  <link rel="stylesheet" href="interaction-ui.css?v=preview.5-ui.17" />
+  <link rel="stylesheet" href="styles.css?v=preview.5-ui.18" />
+  <link rel="stylesheet" href="interaction-ui.css?v=preview.5-ui.18" />
   <title>BirrTrack</title>
 </head>
 <body>
-  <div id="app"></div>
-  <script type="module" src="app.js?v=preview.5-ui.17"></script>
+  <div id="app"><main id="boot-status" aria-live="polite"><section class="card"><h1>Opening BirrTrack…</h1></section></main></div>
+  <script>
+    // A module-linking or cached-asset failure must never leave a blank screen.
+    function bootFailed() {
+      const status = document.querySelector('#boot-status');
+      if (!status) return;
+      status.innerHTML = '<section class="card"><h1>BirrTrack could not open</h1><p>Your records have not been cleared. Reload to try again.</p><button class="btn" id="boot-retry">Retry</button></section>';
+      document.querySelector('#boot-retry').onclick = () => location.reload();
+    }
+    window.addEventListener('error', bootFailed);
+    setTimeout(bootFailed, 12000);
+  </script>
+  <script type="module" src="app.js?v=preview.5-ui.18" onerror="bootFailed()"></script>
 </body>
 </html>

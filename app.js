@@ -1,7 +1,7 @@
-import {assertUnchanged, csvCell, assertLedgerChange, assertSameLedger, validMoney} from './lib.js';
-import { assertReservedFunds, STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents, findDuplicate, budgetSummary, allocations, validateSplit, categoryPath, categoryMatches, categoryRollup, groupConversion, validateGoal, goalProgress, SAVINGS_CATEGORY, savingsEntries, savingsAccountDelta, fundedSavings, reservedSavings, recurringDate, recurringId, validateRecurring, nextRecurring, mergeBackupData } from './lib.js';
+import {assertUnchanged, csvCell, assertLedgerChange, assertSameLedger, validMoney} from './lib.js?v=preview.5-ui.18';
+import { assertReservedFunds, STORES, dateKey, daysInEthMonth, newestFirst, SORTS, validateBackup, adjustmentTotal, toCents, findDuplicate, budgetSummary, allocations, validateSplit, categoryPath, categoryMatches, categoryRollup, groupConversion, validateGoal, goalProgress, SAVINGS_CATEGORY, savingsEntries, savingsAccountDelta, fundedSavings, reservedSavings, recurringDate, recurringId, validateRecurring, nextRecurring, mergeBackupData } from './lib.js?v=preview.5-ui.18';
 const APP_VERSION = '2.0.0-preview.5';
-const UI_REVISION = 'UI.17';
+const UI_REVISION = 'UI.18';
 const IS_BETA = document.documentElement.dataset.channel === 'beta';
 const MONTHS = ['መስከረም','ጥቅምት','ኅዳር','ታኅሣሥ','ጥር','የካቲት','መጋቢት','ሚያዝያ','ግንቦት','ሰኔ','ሐምሌ','ነሐሴ','ጳጉሜ'];
 const MONTHS_EN = ['Meskerem','Tikimt','Hidar','Tahsas','Tir','Yekatit','Megabit','Miazia','Ginbot','Sene','Hamle','Nehase','Pagumen'];

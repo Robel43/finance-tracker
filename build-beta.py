@@ -33,7 +33,17 @@ assets = re.search(r'const ASSETS = \[([\s\S]*?)\];', sw)
 if not assets:
     raise RuntimeError('Cannot validate service-worker offline assets')
 offline = re.findall(r"'([^']+)'", assets.group(1))
-for ref in links.paths + offline + [i['src'] for i in m['icons']]:
+# Static imports must use the same revision as the app entry point. Otherwise
+# an earlier service worker can serve a cached library with missing exports.
+app_source = (out/'app.js').read_text()
+imports = re.findall(r"""from\s+['"](\./[^'"]+\.js(?:\?[^'"]*)?)['"]""", app_source)
+app_ref = next(ref for ref in links.paths if urlsplit(ref).path == 'app.js')
+for ref in imports:
+    if not urlsplit(ref).query or urlsplit(ref).query != urlsplit(app_ref).query or ref not in offline:
+        raise RuntimeError(f'Unversioned or uncached shared module: {ref}')
+if not imports:
+    raise RuntimeError('Could not validate static app imports')
+for ref in links.paths + offline + imports + [i['src'] for i in m['icons']] :
     url = urlsplit(ref)
     if url.scheme or url.netloc:
         continue

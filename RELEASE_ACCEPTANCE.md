@@ -2,19 +2,19 @@
 
 Scope: `release/phase-0` / Cloudflare Beta only. The GitHub Pages production branch `main` (1.1.0) must not be moved as part of this work. No personal ledger is used in testing.
 
-## Phase 1 — implemented in UI.17
+## Phase 1 — implemented in UI.18
 
 - Validate backup versions 1–6, including record types, Ethiopian dates, monetary precision, references, duplicates, splits, loans/repayments, reconciliation, budgets, templates, recurring plans and goals. Reject new inconsistencies inside the original IndexedDB read/write transaction. Existing malformed records are not silently modified.
 - Compare the full ledger atomically before restoring, merging or clearing data. Keep independent recovery snapshots before replacement; reject concurrent edits rather than losing them. Reconciliation and recurring posting also compare the ledger seen by the user.
 - Preserve the existing balance-hiding defaults and extend masking to monetary form inputs and comparison bars. Private amounts can be temporarily revealed within a form. This is shoulder-surfing protection, not encryption or application authentication; trusted browser/device access is still required.
 - Escape user-configured icons and reject unsafe icon markup. Use an explicit startup error/retry screen instead of silently resetting.
-- Keep both approved theme stylesheets, the font, the 1,350 ms Option B account motion, sheet/pop-up and page layouts unchanged. Advance asset cache revision to UI.17. Retain UTF-8 BOM in CSV.
+- Keep both approved theme stylesheets, the font, the 1,350 ms Option B account motion, sheet/pop-up and page layouts unchanged. Advance asset cache revision to UI.18 and cache-bust both app modules. UI.17 live testing exposed an old-worker/new-library mismatch; UI.18 addresses it with coordinated module URLs and a startup retry fallback. Retain UTF-8 BOM in CSV.
 
 ## Phase 2 — evidence and gates
 
-Local command `node --test tests/*.test.mjs`: 62/62 passed (26 new cases). `python3 build-beta.py`: successful. Covers source/render regression, cent precision, financial arithmetic, validation, stale writes, merge, reserve protection, date boundaries, CSV bytes, every page with populated synthetic data in both themes, privacy and build/service-worker asset integrity.
+Local command `node --test tests/*.test.mjs`: 63/63 passed (27 new cases). `python3 build-beta.py`: successful. Covers source/render regression, cent precision, financial arithmetic, validation, stale writes, merge, reserve protection, date boundaries, CSV bytes, every page with populated synthetic data in both themes, privacy and build/service-worker asset integrity.
 
-A separate `tests/browser-acceptance.mjs` runs only against a disposable localhost origin. It uses real IndexedDB and the production v2 database layout; tests clean install, upgrade, both themes, card selection, navigation and breakdowns, private monetary input, saved data, CSV download, restore/merge rejection, snapshot recovery, and offline reload/write. The local execution machine has no supported browser engine binary; browser acceptance is **not yet signed off**. Run it on a machine with Playwright (Chromium, WebKit, Firefox):
+A separate `tests/browser-acceptance.mjs` runs only against a disposable localhost origin. It uses real IndexedDB and the production v2 database layout; tests clean install, upgrade, both themes, card selection, navigation and breakdowns, private monetary input, saved data, CSV download, restore/merge rejection, snapshot recovery, and offline reload/write. The local execution machine has no supported browser engine binary; browser acceptance is **not yet signed off**. The first hosted run passed every local test and build but could not install browser dependencies on ubuntu-latest (26.04); pin ubuntu-24.04 for the next run. Run it on a machine with Playwright (Chromium, WebKit, Firefox):
 ```sh
 python3 build-beta.py
 npm install --no-save --no-package-lock playwright@1.56.1

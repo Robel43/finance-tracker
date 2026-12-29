@@ -15,7 +15,7 @@ test('CSV download starts with UTF-8 BOM and preserves Amharic and existing CSV 
   URL.createObjectURL=value=>{blob=value;return 'blob:csv-test'};
   URL.revokeObjectURL=()=>{};
   try{
-    const source=readFileSync('app.js','utf8').replaceAll("'./lib.js'",JSON.stringify(new URL('../lib.js',import.meta.url).href)).replace('\ninit();','\n')+'\nexport {state,exportCSV,download};';
+    const source=readFileSync('app.js','utf8').replace(/'\.\/lib\.js(?:\?[^']*)?'/g,JSON.stringify(new URL('../lib.js',import.meta.url).href)).replace('\ninit();','\n')+'\nexport {state,exportCSV,download};';
     const m=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
     m.state.data={
       accounts:[{id:'bank',name:'ባንክ'}],

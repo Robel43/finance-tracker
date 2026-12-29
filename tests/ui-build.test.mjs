@@ -42,3 +42,13 @@ test('service worker must refuse a stylesheet accidentally served as HTML', asyn
   await install;
   assert.ok(puts.some(url=>url.includes('interaction-ui.css')));
 });
+
+test('new app and every shared module have matching revisioned cache URLs',()=>{
+  const html=readFileSync('index.html','utf8'),app=readFileSync('app.js','utf8'),sw=readFileSync('sw.js','utf8');
+  const revision=html.match(/src="app\.js\?v=([^"]+)"/)[1];
+  const imports=[...app.matchAll(/from\s+['"](\.\/lib\.js[^'"]*)['"]/g)];
+  assert.ok(imports.length);
+  for(const [,ref] of imports){assert.equal(ref,'./lib.js?v='+revision);assert.ok(sw.includes("'"+ref+"'"));}
+  assert.match(html,/id="boot-status"/);
+  assert.match(html,/onerror="bootFailed\(\)"/);
+});

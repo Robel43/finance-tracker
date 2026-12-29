@@ -86,7 +86,7 @@ test('reserved savings cannot be spent; plans do not post transactions',()=>{
 });
 const source=readFileSync('app.js','utf8');
 globalThis.document={documentElement:{dataset:{theme:'dark',channel:'beta'}},querySelector:()=>null};
-const moduleSource=source.replaceAll("'./lib.js'",JSON.stringify(new URL('../lib.js',import.meta.url).href)).replace('\ninit();','\n')+
+const moduleSource=source.replace(/'\.\/lib\.js(?:\?[^']*)?'/g,JSON.stringify(new URL('../lib.js',import.meta.url).href)).replace('\ninit();','\n')+
   '\nexport {state,pageHTML,modalHTML,accountBalance,accountBalanceAt,totalAccountBalance,monthTotals,categoryExpenseTotals};export function privacy(v){privateAmounts=v;}';
 const m=await import('data:text/javascript;base64,'+Buffer.from(moduleSource).toString('base64'));
 function reset(){Object.assign(m.state,{data:{...fixture(),snapshots:[]},reportYear:2019,reportMonth:4,compareSelectedMonth:4,compareA:1,compareB:2,compareMetric:'income-expense',walletSelectedId:'bank',walletHistoryYear:2019,modal:null,txFilter:{sort:'newest',scope:'month',q:'',type:'all',accountId:'all',categoryId:'all'}});m.privacy(false);}

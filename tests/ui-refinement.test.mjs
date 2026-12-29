@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const source=readFileSync('app.js','utf8'),css=readFileSync('interaction-ui.css','utf8'),baseCSS=readFileSync('styles.css','utf8');
 globalThis.document={documentElement:{dataset:{theme:'dark',channel:'beta'}},querySelector:()=>null};
 // Execute the actual render functions with a synthetic ledger, without opening IndexedDB.
-const moduleSource=source.replaceAll("'./lib.js'",JSON.stringify(new URL('../lib.js',import.meta.url).href)).replace('\ninit();','\n')+
+const moduleSource=source.replace(/'\.\/lib\.js(?:\?[^']*)?'/g,JSON.stringify(new URL('../lib.js',import.meta.url).href)).replace('\ninit();','\n')+
   '\nexport {state,entryRecord,entryDetail,txListHTML,modalHTML,compare,analytics,dashboard,spending};export function privacy(v){privateAmounts=v;}';
 const m=await import('data:text/javascript;base64,'+Buffer.from(moduleSource).toString('base64'));
 const date={year:2019,month:4,day:1};
